@@ -53,8 +53,15 @@ tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
 
 - Autenticação: Laravel Sanctum (token pessoal). Rotas protegidas usam `auth:sanctum`.
 - Perfis e permissões: Spatie laravel-permission (roles e permissions associadas ao usuário). Roles: `admin`, `organizer`, `customer` (enum `App\Enums\RoleName`).
-- `admin` é o perfil master, com todas as permissões do sistema.
-- Autorização por Policies (e Gates quando a regra não é de um model). Nos controllers use `Gate::authorize(...)`. As Policies consultam permissions/roles do Spatie e também a posse do recurso: organizador só acessa os próprios eventos, cliente só as próprias compras.
+- `admin` é o perfil master, com todas as permissões do sistema. **Ele é identificado só pela role:** o `Gate::before` libera qualquer verificação e o admin **nunca recebe permissions** (nem direta, nem pela role). Por isso:
+  - permission só existe quando uma role não-admin a possui (ex.: `events.view-any` do cliente, `events.manage-own` do organizador); o que é exclusivo do admin não ganha linha em `permissions`;
+  - autorize **sempre pelo Gate** (`can()`, `Gate::allows/authorize` e o middleware `can:`). **Nunca** use `hasPermissionTo()` nem os middlewares `permission:` e `role_or_permission:` do Spatie: eles não passam pelo Gate e devolvem `false` para o admin.
+- **Onde autorizar:** no `authorize()` do FormRequest quando a rota tem FormRequest (assim a autorização vem **antes** da validação: 403 antes de 422), e com `Gate::authorize(...)` no controller nas rotas sem FormRequest (ex.: `show`).
+- **Policies por contexto, mesmo model:** organizadores e clientes são o mesmo model (`User`), então uma Policy por model não serve. Cada Policy (`OrganizerPolicy`, `CustomerPolicy`) é ligada a **Gates nomeados** `<contexto>.<ação>` (ex.: `organizers.view`), os mesmos nomes das permissions. Eles são registrados no `AppServiceProvider`. Use sempre `Gate::allows/authorize('organizers.update', $organizer)`.
+- **Route binding por role:** `{organizer}` e `{customer}` só resolvem `User` com a role certa e não removido; qualquer outro id responde 404.
+- **Atualização é PATCH** (parcial). Registre a rota `update` explicitamente com `Route::patch` e exclua `update` do `apiResource`, para não expor também o PUT.
+- **Remoção de pessoa = anonimização + soft delete** (`AnonymizeUserService`). Nunca apague o registro de fato.
+- Autorização por Policies (e Gates quando a regra não é de um model). As Policies consultam permissions/roles do Spatie e também a posse do recurso: organizador só acessa os próprios eventos, cliente só as próprias compras.
 - Quem pode cadastrar o quê: **cliente se autocadastra (rota pública)**. **Organizador só é cadastrado por admin.**
 
 ## Convenções

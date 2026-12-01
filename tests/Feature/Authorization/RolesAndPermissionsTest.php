@@ -32,6 +32,14 @@ it('lets the admin through any ability without explicit permissions', function (
     $this->withToken(tokenFor($admin))->getJson('/api/v1/_probe')->assertOk();
 });
 
+it('never attaches permissions to the admin: the role alone is enough', function () {
+    $admin = User::factory()->admin()->create();
+
+    expect($admin->getAllPermissions())->toBeEmpty()
+        ->and(Role::findByName('admin', 'web')->permissions)->toBeEmpty()
+        ->and($admin->can('qualquer.coisa'))->toBeTrue();
+});
+
 it('denies a role that lacks the permission', function () {
     $customer = User::factory()->customer()->create();
 

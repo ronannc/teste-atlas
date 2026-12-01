@@ -1,6 +1,6 @@
 # Spec: Clientes
 
-Status: **rascunho para aprovação**
+Status: **aprovada**
 
 ## 1. Objetivo
 
@@ -43,7 +43,7 @@ As regras transversais estão em `.ai/guidelines/`.
 | Editar | sim | não | só o próprio |
 | Remover | sim | não | só o próprio |
 
-Permissions `customers.view-any`, `customers.view`, `customers.update` e `customers.delete`. Só o admin as exerce (via `Gate::before`), e o acesso "só o próprio" vem da `CustomerPolicy`. Nenhuma é atribuída a `customer` ou `organizer` no seeder.
+As habilidades são os Gates nomeados `customers.view-any`, `customers.view`, `customers.update` e `customers.delete`. O admin passa **só pela role** (`Gate::before`), sem permissions, e o acesso "só o próprio" vem da `CustomerPolicy`. Não há linhas em `permissions` para este contexto.
 
 ## 5. Endpoints
 
@@ -99,7 +99,9 @@ Sem tabela nova. Usa `cpf`, `cpf_hash` (já criados) e o soft delete de `users` 
 - `cpf`, `password` e `current_password` não aparecem em logs nem em respostas de erro;
 - bloqueios por reserva ativa e por ingresso de evento futuro (testados com a spec `reserva-e-checkout`).
 
-## 9. Pontos a confirmar
+## 9. Decisões confirmadas
+
+Todos os pontos abaixo foram aprovados **como sugeridos**:
 
 1. **Sem `POST /customers`:** o cadastro é só o autocadastro (`/auth/register`). Concorda?
 2. **Cliente edita e remove o próprio cadastro**, com senha atual para trocar a senha e para se remover.

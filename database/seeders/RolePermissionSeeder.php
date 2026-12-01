@@ -23,6 +23,9 @@ class RolePermissionSeeder extends Seeder
 
     /**
      * Idempotente: pode rodar a cada `docker compose up`.
+     *
+     * Só entram permissions que alguma role realmente possui. O que é exclusivo do admin (ex.: listar
+     * ou remover organizadores) não precisa de permission: o admin passa por `Gate::before`, só pela role.
      */
     public function run(): void
     {

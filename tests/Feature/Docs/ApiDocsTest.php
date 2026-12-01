@@ -36,6 +36,21 @@ it('documents the organizer and customer endpoints, all protected by Bearer', fu
         ->and($spec['paths']['/v1/organizers']['get'])->not->toHaveKey('security');
 });
 
+it('documents the event, sector and seat endpoints', function () {
+    $spec = $this->getJson('/docs/api.json')->assertOk()->json();
+
+    expect($spec['paths'])->toHaveKeys([
+        '/v1/events', '/v1/events/{event}', '/v1/events/{event}/sectors',
+        '/v1/events/{event}/sectors/{sector}', '/v1/events/{event}/seats',
+    ])
+        ->and($spec['paths']['/v1/events'])->toHaveKeys(['get', 'post'])
+        ->and($spec['paths']['/v1/events/{event}'])->toHaveKeys(['get', 'patch', 'delete'])
+        ->and($spec['paths']['/v1/events/{event}/sectors'])->toHaveKeys(['get', 'post'])
+        ->and($spec['paths']['/v1/events/{event}/sectors/{sector}'])->toHaveKeys(['get', 'patch', 'delete'])
+        ->and($spec['paths']['/v1/events/{event}/seats'])->toHaveKey('get')
+        ->and($spec['paths']['/v1/events/{event}/seats']['get'])->not->toHaveKey('security');
+});
+
 it('hides the documentation outside the allowed environments', function () {
     Gate::define('viewApiDocs', fn ($user = null) => false);
 

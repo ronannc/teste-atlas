@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\EventController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OrganizerController;
+use App\Http\Controllers\Api\V1\SeatController;
 use App\Http\Controllers\Api\V1\SectorController;
 use Illuminate\Support\Facades\Route;
 
@@ -33,6 +34,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::apiResource('events.sectors', SectorController::class)->except('update')->scoped();
         Route::patch('events/{event}/sectors/{sector}', [SectorController::class, 'update'])
             ->scopeBindings()->name('events.sectors.update');
+
+        Route::get('events/{event}/seats', [SeatController::class, 'index'])->name('events.seats.index');
+
         // Sem `store`: o cliente se autocadastra em POST /auth/register.
         Route::apiResource('customers', CustomerController::class)->except(['store', 'update']);
         Route::patch('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');

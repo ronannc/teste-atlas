@@ -23,6 +23,19 @@ it('documents the auth endpoints, with Bearer only on the protected ones', funct
         ->and($spec['security'])->toBe([['http' => []]]);
 });
 
+it('documents the organizer and customer endpoints, all protected by Bearer', function () {
+    $spec = $this->getJson('/docs/api.json')->assertOk()->json();
+
+    expect($spec['paths'])->toHaveKeys([
+        '/v1/organizers', '/v1/organizers/{organizer}', '/v1/customers', '/v1/customers/{customer}',
+    ])
+        ->and($spec['paths']['/v1/organizers'])->toHaveKeys(['get', 'post'])
+        ->and($spec['paths']['/v1/organizers/{organizer}'])->toHaveKeys(['get', 'patch', 'delete'])
+        ->and($spec['paths']['/v1/customers'])->toHaveKey('get')->not->toHaveKey('post')
+        ->and($spec['paths']['/v1/customers/{customer}'])->toHaveKeys(['get', 'patch', 'delete'])
+        ->and($spec['paths']['/v1/organizers']['get'])->not->toHaveKey('security');
+});
+
 it('hides the documentation outside the allowed environments', function () {
     Gate::define('viewApiDocs', fn ($user = null) => false);
 

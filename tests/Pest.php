@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -44,7 +45,15 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * Autentica as próximas requisições do teste com um token Sanctum REAL do usuário.
+ *
+ * O guard guarda o usuário já resolvido; `forgetGuards()` evita que ele "vaze" para a requisição
+ * seguinte quando o mesmo teste troca de perfil (ex.: admin e depois cliente).
+ */
+function actingWithToken(User $user): TestCase
 {
-    // ..
+    app('auth')->forgetGuards();
+
+    return test()->withToken($user->createToken('test')->plainTextToken);
 }

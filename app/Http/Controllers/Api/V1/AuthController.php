@@ -15,6 +15,12 @@ use Illuminate\Http\Response;
 
 class AuthController extends Controller
 {
+    /**
+     * Cadastrar cliente
+     *
+     * Autocadastro público de cliente. O perfil é sempre `customer`: qualquer `role` enviada é ignorada.
+     * Não devolve token, faça login em seguida. O CPF é opcional aqui, mas obrigatório na hora da compra.
+     */
     public function register(RegisterRequest $request, RegisterCustomerService $service): JsonResponse
     {
         $user = $service->execute($request->validated());
@@ -22,6 +28,15 @@ class AuthController extends Controller
         return UserResource::make($user)->response()->setStatusCode(201);
     }
 
+    /**
+     * Entrar
+     *
+     * Valida as credenciais e devolve um token Bearer (Sanctum) que expira em 24 horas.
+     * Use o token no campo Authentication desta documentação para testar as rotas protegidas.
+     * E-mail inexistente e senha errada devolvem a mesma resposta 422. Limite de 5 tentativas por minuto.
+     *
+     * @response array{data: array{token: string, token_type: 'Bearer', user: \App\Http\Resources\Api\V1\UserResource}}
+     */
     public function login(LoginRequest $request, LoginService $service): JsonResponse
     {
         $result = $service->execute($request->validated('email'), $request->validated('password'));
@@ -35,6 +50,11 @@ class AuthController extends Controller
         ]);
     }
 
+    /**
+     * Sair
+     *
+     * Revoga apenas o token usado nesta requisição. Os demais tokens do usuário continuam válidos.
+     */
     public function logout(Request $request, LogoutService $service): Response
     {
         $service->execute($request->user());

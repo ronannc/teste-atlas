@@ -5,4 +5,14 @@
 - **Toda listagem é paginada.** Padrão de **15** itens por página. O cliente controla com `per_page`, com **máximo de 100**. Valide no FormRequest da listagem: `per_page` inteiro, `min:1`, `max:100`, e use `$request->integer('per_page', 15)`.
 - Listagens aceitam filtro e busca por query string, validados no `IndexXRequest` e aplicados no `IndexXService`.
 - Status: 201 em criação, 200 em leitura e atualização, 204 em remoção sem corpo.
-- Toda rota nova precisa estar documentada (o que faz, o que recebe e o que devolve).
+
+## Documentação interativa (OpenAPI)
+
+- A documentação é gerada pelo **Scramble** a partir do código, sem anotações manuais pesadas. Tela com "Try it" em `/docs/api` (ex.: `http://localhost:8000/docs/api`) e especificação em `/docs/api.json`. Para testar rotas protegidas, faça login em `POST /api/v1/auth/login` e cole o token no campo Authentication (Bearer).
+- A segurança é automática: rotas com middleware `auth:*` aparecem protegidas por Bearer e as demais ficam abertas.
+- Toda rota nova **nasce documentada**. O Scramble já lê as rotas, os FormRequests e os Resources, então escreva:
+  - no controller, um docblock em português com **resumo** na primeira linha, uma **descrição** das regras que importam (permissão, bloqueios, efeitos) e, quando a resposta não for um Resource simples, `@response array{...}`;
+  - nos FormRequests, um comentário `/** ... */` sobre cada regra que precise de explicação (limites, formato, unicidade), com `@example` quando ajudar;
+  - nos Resources, tipos claros no `toArray()`.
+- Depois de criar ou alterar uma rota, abra `/docs/api` e confira o resultado. O teste `tests/Feature/Docs/ApiDocsTest.php` garante que a documentação gera e que a segurança por rota está correta.
+- O Scramble só fica acessível em ambiente local (gate `viewApiDocs`) e está instalado como dependência de desenvolvimento.

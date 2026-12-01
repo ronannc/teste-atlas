@@ -29,4 +29,4 @@ public function store(StoreNomeRequest $request, StoreNomeService $service): Jso
 
 7. **Rotas** em `routes/api.php`, dentro do grupo `v1`, com `auth:sanctum` (exceto rotas públicas, como o cadastro de cliente).
 8. **Testes Pest** em `tests/Feature/Api/V1/Nome/`, um arquivo por operação, cobrindo sucesso, 401, 403, 422 e acesso ao recurso de outro dono. Rode `make test` e `make pint`.
-9. **Documentação**: registre as rotas novas (o que fazem, o que recebem e o que devolvem).
+9. **Documentação (Scramble)**: ela é gerada do código, então documente enquanto escreve: docblock em português nos métodos do controller (resumo na primeira linha, depois as regras de permissão e bloqueios), comentário `/** */` com `@example` nas regras dos FormRequests e tipos claros no Resource. Abra `http://localhost:8000/docs/api` e confira as rotas novas, inclusive o cadeado (Bearer) nas protegidas.

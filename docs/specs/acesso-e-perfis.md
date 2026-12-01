@@ -12,7 +12,7 @@ Regras transversais (camadas, contrato da API, LGPD) estão em `.ai/guidelines/`
 
 1. Existem três roles: `admin`, `organizer` e `customer` (enum `App\Enums\RoleName`). Um usuário tem exatamente uma role neste escopo.
 2. O **cliente se autocadastra** por rota pública. A role `customer` é atribuída pelo servidor. Qualquer campo `role` enviado pelo cliente é ignorado.
-3. **Não existe cadastro público de organizador nem de admin.** Organizador é cadastrado por admin ou organizador (spec `organizadores`). O primeiro admin nasce por seeder ou comando (seção 6).
+3. **Não existe cadastro público de organizador nem de admin.** Organizador é cadastrado **somente por admin** (spec `organizadores`). O primeiro admin nasce por seeder ou comando (seção 6).
 4. O CPF é **opcional** no autocadastro. Ele só é exigido na compra (spec `reserva-e-checkout`). As regras do CPF (validação, proteção, máscara) estão na spec `clientes`.
 5. Autenticação por token pessoal do Sanctum (`Authorization: Bearer <token>`). Toda rota, exceto cadastro e login, exige `auth:sanctum`. Isso inclui a listagem de eventos e de assentos.
 6. O `admin` é o perfil master: passa por qualquer verificação de permissão (`Gate::before`).

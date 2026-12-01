@@ -31,7 +31,7 @@ tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
 - Perfis e permissões: Spatie laravel-permission (roles e permissions associadas ao usuário). Roles: `admin`, `organizer`, `customer` (enum `App\Enums\RoleName`).
 - `admin` é o perfil master, com todas as permissões do sistema.
 - Autorização por Policies (e Gates quando a regra não é de um model). Nos controllers use `Gate::authorize(...)`. As Policies consultam permissions/roles do Spatie e também a posse do recurso: organizador só acessa os próprios eventos, cliente só as próprias compras.
-- Quem pode cadastrar o quê: **cliente se autocadastra (rota pública)**. **Organizador só é cadastrado por admin ou por outro organizador.**
+- Quem pode cadastrar o quê: **cliente se autocadastra (rota pública)**. **Organizador só é cadastrado por admin.**
 
 ## Convenções
 

@@ -32,8 +32,19 @@ class RegisterRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
+            /** Único no sistema. É guardado em letras minúsculas. */
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique(User::class, 'email')],
+            /**
+             * Mínimo de 8 caracteres. Exige também `password_confirmation` igual.
+             *
+             * @example senha-segura-1
+             */
             'password' => ['required', 'string', 'confirmed', Password::min(8)],
+            /**
+             * Opcional no cadastro, obrigatório na compra. Com ou sem pontuação, deve ser um CPF válido e único por conta.
+             *
+             * @example 529.982.247-25
+             */
             'cpf' => ['nullable', 'string', new ValidCpf, new UniqueCpf],
         ];
     }

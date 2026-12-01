@@ -20,7 +20,7 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
-            'role' => $this->roles->first()?->name,
+            'role' => $this->getRoleNames()->first(),
             'cpf' => $this->maskedCpf(),
             'has_cpf' => $this->hasCpf(),
             'created_at' => $this->created_at,

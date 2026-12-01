@@ -41,7 +41,11 @@ class User extends Authenticatable
         ];
     }
 
-    /** Busca por parte do nome ou do e-mail. Os curingas do LIKE digitados pelo usuário são escapados. */
+    /**
+     * Busca por parte do nome ou do e-mail. Os curingas do LIKE digitados pelo usuário são escapados.
+     *
+     * @param  Builder<User>  $query
+     */
     #[Scope]
     protected function search(Builder $query, ?string $term): void
     {
@@ -56,7 +60,11 @@ class User extends Authenticatable
             ->orWhere('email', 'like', $like));
     }
 
-    /** Ordenação segura: só colunas da lista SORTABLE, com o id como desempate estável. */
+    /**
+     * Ordenação segura: só colunas da lista SORTABLE, com o id como desempate estável.
+     *
+     * @param  Builder<User>  $query
+     */
     #[Scope]
     protected function listingOrder(Builder $query, ?string $sort, ?string $direction): void
     {
@@ -66,7 +74,11 @@ class User extends Authenticatable
         $query->orderBy($column, $direction)->orderBy('id', $direction);
     }
 
-    /** Filtra por quem tem (true) ou não tem (false) CPF cadastrado. */
+    /**
+     * Filtra por quem tem (true) ou não tem (false) CPF cadastrado.
+     *
+     * @param  Builder<User>  $query
+     */
     #[Scope]
     protected function hasCpfFilter(Builder $query, bool $hasCpf): void
     {

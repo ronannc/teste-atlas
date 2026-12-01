@@ -2,6 +2,9 @@
 
 namespace App\Http\Requests\Api\V1\Customer;
 
+use App\Concerns\ActsOnOwnRecord;
+use App\Concerns\NormalizesEmail;
+use App\Concerns\RequiresAtLeastOneField;
 use App\Models\User;
 use App\Rules\UniqueCpf;
 use App\Rules\ValidCpf;
@@ -13,16 +16,11 @@ use Illuminate\Validation\Validator;
 
 class UpdateCustomerRequest extends FormRequest
 {
+    use ActsOnOwnRecord, NormalizesEmail, RequiresAtLeastOneField;
+
     public function authorize(): bool
     {
         return Gate::allows('customers.update', $this->route('customer'));
-    }
-
-    protected function prepareForValidation(): void
-    {
-        if (is_string($this->input('email'))) {
-            $this->merge(['email' => strtolower(trim($this->input('email')))]);
-        }
     }
 
     /**
@@ -42,7 +40,7 @@ class UpdateCustomerRequest extends FormRequest
              */
             'password' => ['sometimes', 'string', 'confirmed', Password::min(8)],
             /** Senha atual. Obrigatória quando o PRÓPRIO cliente troca a senha. O admin não precisa informar. */
-            'current_password' => $this->isSelf() ? ['required_with:password', 'string', 'current_password:sanctum'] : [],
+            'current_password' => $this->isOwnRecord('customer') ? ['required_with:password', 'string', 'current_password:sanctum'] : [],
             /**
              * CPF válido e único por conta, com ou sem pontuação. Envie `null` para remover o CPF.
              *
@@ -59,15 +57,8 @@ class UpdateCustomerRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if (! $this->hasAny(['name', 'email', 'password', 'cpf'])) {
-                    $validator->errors()->add('name', 'Informe ao menos um campo para atualizar.');
-                }
+                $this->requireAtLeastOne($validator, ['name', 'email', 'password', 'cpf']);
             },
         ];
-    }
-
-    private function isSelf(): bool
-    {
-        return $this->user()?->is($this->route('customer')) ?? false;
     }
 }

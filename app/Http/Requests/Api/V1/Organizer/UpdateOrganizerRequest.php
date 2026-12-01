@@ -2,6 +2,9 @@
 
 namespace App\Http\Requests\Api\V1\Organizer;
 
+use App\Concerns\ActsOnOwnRecord;
+use App\Concerns\NormalizesEmail;
+use App\Concerns\RequiresAtLeastOneField;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -11,16 +14,11 @@ use Illuminate\Validation\Validator;
 
 class UpdateOrganizerRequest extends FormRequest
 {
+    use ActsOnOwnRecord, NormalizesEmail, RequiresAtLeastOneField;
+
     public function authorize(): bool
     {
         return Gate::allows('organizers.update', $this->route('organizer'));
-    }
-
-    protected function prepareForValidation(): void
-    {
-        if (is_string($this->input('email'))) {
-            $this->merge(['email' => strtolower(trim($this->input('email')))]);
-        }
     }
 
     /**
@@ -38,7 +36,7 @@ class UpdateOrganizerRequest extends FormRequest
              */
             'password' => ['sometimes', 'string', 'confirmed', Password::min(8)],
             /** Senha atual. Obrigatória quando o PRÓPRIO organizador troca a senha. O admin não precisa informar. */
-            'current_password' => $this->isSelf() ? ['required_with:password', 'string', 'current_password:sanctum'] : [],
+            'current_password' => $this->isOwnRecord('organizer') ? ['required_with:password', 'string', 'current_password:sanctum'] : [],
         ];
     }
 
@@ -49,15 +47,8 @@ class UpdateOrganizerRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if (! $this->hasAny(['name', 'email', 'password'])) {
-                    $validator->errors()->add('name', 'Informe ao menos um campo para atualizar.');
-                }
+                $this->requireAtLeastOne($validator, ['name', 'email', 'password']);
             },
         ];
-    }
-
-    private function isSelf(): bool
-    {
-        return $this->user()?->is($this->route('organizer')) ?? false;
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Organizer;
 
+use App\Concerns\NormalizesEmail;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -10,16 +11,11 @@ use Illuminate\Validation\Rules\Password;
 
 class StoreOrganizerRequest extends FormRequest
 {
+    use NormalizesEmail;
+
     public function authorize(): bool
     {
         return Gate::allows('organizers.create');
-    }
-
-    protected function prepareForValidation(): void
-    {
-        if (is_string($this->input('email'))) {
-            $this->merge(['email' => strtolower(trim($this->input('email')))]);
-        }
     }
 
     /**

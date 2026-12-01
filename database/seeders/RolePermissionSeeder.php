@@ -17,8 +17,10 @@ class RolePermissionSeeder extends Seeder
      * @var array<string, list<string>>
      */
     private const PERMISSIONS = [
-        RoleName::Organizer->value => [],
-        RoleName::Customer->value => [],
+        // Organizador: cria eventos e vê, edita e remove só os próprios (a posse é checada na Policy).
+        RoleName::Organizer->value => ['events.manage-own'],
+        // Cliente: consulta o catálogo de eventos, setores e assentos.
+        RoleName::Customer->value => ['events.view-any'],
     ];
 
     /**

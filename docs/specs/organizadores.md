@@ -1,6 +1,6 @@
 # Spec: Organizadores
 
-Status: **rascunho para aprovação**
+Status: **aprovada**
 
 ## 1. Objetivo
 
@@ -29,7 +29,7 @@ Acesso, login e roles estão em `acesso-e-perfis`. As regras transversais estão
 | Editar | sim | só o próprio | não |
 | Remover | sim | não | não |
 
-- Permissions no formato `organizers.view-any`, `organizers.view`, `organizers.create`, `organizers.update` e `organizers.delete`. Só o admin as exerce (via `Gate::before`), então **nenhuma é atribuída** a `organizer` ou `customer` no seeder.
+- As habilidades são os Gates nomeados `organizers.view-any`, `organizers.view`, `organizers.create`, `organizers.update` e `organizers.delete`. O admin passa **só pela role** (`Gate::before`), sem permissions, então **não há linhas em `permissions`** para este contexto.
 - O acesso "só o próprio" vem da `OrganizerPolicy`: `view` e `update` liberam quando o usuário autenticado é o próprio organizador.
 
 ## 4. Endpoints
@@ -109,7 +109,9 @@ Sem tabela nova. Alteração em `users`: coluna `deleted_at` (soft deletes), com
 - `destroy`: só admin, 204, dados anonimizados e tokens revogados, usuário removido não autentica e some das listagens, e o e-mail original pode ser reutilizado;
 - organizador removido continua referenciável por eventos (verificado na spec `eventos`).
 
-## 9. Pontos a confirmar
+## 9. Decisões confirmadas
+
+Todos os pontos abaixo foram aprovados **como sugeridos**:
 
 1. **Organizador edita o próprio cadastro** (nome, e-mail, senha) e vê o próprio registro. Sugestão: sim, sem poder se remover.
 2. **Remoção como anonimização + soft delete**, bloqueada quando há evento futuro ou com venda.

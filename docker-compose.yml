@@ -1,0 +1,129 @@
+name: ${COMPOSE_PROJECT_NAME:-atlas}
+
+# Base da imagem da API. Só o serviço "app" a constrói; worker, scheduler e init
+# reutilizam a mesma imagem (pull_policy: never evita tentar baixá-la de um registry).
+x-app: &app
+  image: ${COMPOSE_PROJECT_NAME:-atlas}-app
+  pull_policy: never
+  working_dir: /var/www/html
+  volumes:
+    - .:/var/www/html
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${DOCKER_NGINX_PORT:-8000}:80"
+    volumes:
+      - .:/var/www/html:ro
+      - ./.docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/up >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  app:
+    <<: *app
+    pull_policy: build
+    build:
+      context: ./.docker/app
+      args:
+        UID: ${DOCKER_UID:-1000}
+        GID: ${DOCKER_GID:-1000}
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *app
+    restart: unless-stopped
+    command: php artisan queue:work --tries=3 --sleep=1 --max-time=3600
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  scheduler:
+    <<: *app
+    restart: unless-stopped
+    command: php artisan schedule:work
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  # Roda uma vez por "up": composer install, .env, APP_KEY, migrations e seeds (API e provedor).
+  init:
+    <<: *app
+    restart: "no"
+    command: sh .docker/app/init.sh
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${DB_DATABASE:-atlas}
+      MYSQL_USER: ${DB_USERNAME:-atlas}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
+    ports:
+      - "${DOCKER_MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./.docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Provedor de notificação simulado (segundo serviço). Sem "ports": só acessível
+  # pela rede interna do compose, em http://provider:8080.
+  provider:
+    build:
+      context: ./.docker/provider
+      args:
+        UID: ${DOCKER_UID:-1000}
+        GID: ${DOCKER_GID:-1000}
+    image: ${COMPOSE_PROJECT_NAME:-atlas}-provider
+    restart: unless-stopped
+    working_dir: /var/www/html
+    environment:
+      PHP_CLI_SERVER_WORKERS: 4
+    volumes:
+      - ./provider:/var/www/html
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:8080/up >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  mysql-data:
+  redis-data:

@@ -1,0 +1,30 @@
+<?php
+
+use Illuminate\Support\Facades\Gate;
+
+beforeEach(function () {
+    // Fora do ambiente local o Scramble restringe a tela; o teste libera o acesso.
+    Gate::define('viewApiDocs', fn ($user = null) => true);
+});
+
+it('serves the interactive documentation page', function () {
+    $this->get('/docs/api')->assertOk();
+});
+
+it('documents the auth endpoints, with Bearer only on the protected ones', function () {
+    $spec = $this->getJson('/docs/api.json')->assertOk()->json();
+
+    expect($spec['info']['title'])->toBe('Atlas Tickets API')
+        ->and($spec['paths'])->toHaveKeys(['/v1/auth/register', '/v1/auth/login', '/v1/auth/logout', '/v1/me'])
+        ->and($spec['paths']['/v1/auth/register']['post']['security'])->toBe([])
+        ->and($spec['paths']['/v1/auth/login']['post']['security'])->toBe([])
+        ->and($spec['paths']['/v1/auth/logout']['post'])->not->toHaveKey('security')
+        ->and($spec['paths']['/v1/me']['get'])->not->toHaveKey('security')
+        ->and($spec['security'])->toBe([['http' => []]]);
+});
+
+it('hides the documentation outside the allowed environments', function () {
+    Gate::define('viewApiDocs', fn ($user = null) => false);
+
+    $this->get('/docs/api')->assertForbidden();
+});

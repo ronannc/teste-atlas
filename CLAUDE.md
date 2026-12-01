@@ -1,4 +1,131 @@
 <laravel-boost-guidelines>
+=== .ai/api rules ===
+
+# Contrato da API
+
+- Todas as rotas ficam sob `/api/v1` (`routes/api.php`, grupo `v1`).
+- Respostas de sucesso via API Resources. Erros no **formato padrão do Laravel** (`message` e, na validação, `errors`; status 401, 403, 404, 422). Rotas `api/*` sempre respondem JSON.
+- **Toda listagem é paginada.** Padrão de **15** itens por página. O cliente controla com `per_page`, com **máximo de 100**. Valide no FormRequest da listagem: `per_page` inteiro, `min:1`, `max:100`, e use `$request->integer('per_page', 15)`.
+- Listagens aceitam filtro e busca por query string, validados no `IndexXRequest` e aplicados no `IndexXService`.
+- Status: 201 em criação, 200 em leitura e atualização, 204 em remoção sem corpo.
+- Toda rota nova precisa estar documentada (o que faz, o que recebe e o que devolve).
+
+=== .ai/arquitetura rules ===
+
+# Arquitetura da API
+
+## Camadas
+
+Controller -> FormRequest -> Service -> Resource. Não existe camada de Actions nem de Repository.
+
+- **Controller**: um por escopo, com todos os métodos (`index`, `store`, `show`, `update`, `destroy`). Ex.: `EventController`, `CustomerController`, `OrganizerController`. Só autoriza, chama o service e monta a resposta.
+- **FormRequest**: validação de entrada, um por operação (`IndexEventRequest`, `StoreEventRequest`, `UpdateEventRequest`).
+- **Service**: responsabilidade única, **um por operação** em cada contexto: `IndexXService`, `StoreXService`, `UpdateXService`, `DestroyXService`. Cada um tem um único método público `execute()`. Recebe o array já validado (sem DTO), executa a regra de negócio e abre a própria transação quando grava. Não conhece `Request` nem `Response`.
+- **Resource**: toda resposta passa por API Resource. Nunca devolva o model direto.
+- O `show` não tem service: usa route model binding, autorização por Policy e Resource.
+
+## Estrutura de pastas
+
+```
+app/Enums/                        enums (RoleName: admin, organizer, customer)
+app/Http/Controllers/Api/V1/
+app/Http/Requests/Api/V1/<Contexto>/
+app/Http/Resources/Api/V1/
+app/Services/<Contexto>/
+app/Policies/
+app/Concerns/                     traits compartilhadas
+app/Exceptions/                   exceções de domínio
+routes/api.php                    prefixo v1
+tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
+```
+
+## Autenticação e autorização
+
+- Autenticação: Laravel Sanctum (token pessoal). Rotas protegidas usam `auth:sanctum`.
+- Perfis e permissões: Spatie laravel-permission (roles e permissions associadas ao usuário). Roles: `admin`, `organizer`, `customer` (enum `App\Enums\RoleName`).
+- `admin` é o perfil master, com todas as permissões do sistema.
+- Autorização por Policies (e Gates quando a regra não é de um model). Nos controllers use `Gate::authorize(...)`. As Policies consultam permissions/roles do Spatie e também a posse do recurso: organizador só acessa os próprios eventos, cliente só as próprias compras.
+- Quem pode cadastrar o quê: **cliente se autocadastra (rota pública)**. **Organizador só é cadastrado por admin ou por outro organizador.**
+
+## Convenções
+
+- Models usam `$fillable`/atributos do Laravel e relacionamentos tipados. Evite lógica de negócio em models.
+- Regras de domínio que falham lançam exceções em `app/Exceptions`, tratadas para resposta HTTP adequada.
+- Código formatado com Pint (`make pint`).
+
+=== .ai/dominio rules ===
+
+# Regras de domínio
+
+## Atores
+
+- **Admin**: master, todas as permissões. Cadastra organizadores e administra o sistema.
+- **Organizador**: usuário do sistema sem dado próprio além do cadastro. Cadastra eventos e mapa de assentos (setor, fileira, número) e vê dados e relatórios só dos **próprios** eventos.
+- **Cliente (comprador)**: se autocadastra (cadastro público). Lista assentos disponíveis, reserva um ou mais, confirma a compra, cancela e vê só as **próprias** compras.
+- **Provedor de notificação**: segundo serviço, instável de propósito (lento, com erro e com entrega duplicada), em `provider/`.
+
+## Regras de negócio
+
+1. A reserva de assento é **temporária**. Se a compra não for confirmada no prazo definido (ex.: 10 min), o assento volta a ficar disponível.
+2. Um assento **nunca** pode ser reservado ou vendido para duas pessoas ao mesmo tempo, nem com várias instâncias da aplicação. A garantia vale no banco, não só em memória.
+3. Ao confirmar a compra (após o pagamento), gera-se o **ingresso** (código/QR) e notifica-se o comprador por **HTTP** no provedor. O envio é assíncrono (fila) e tolerante a falha.
+4. O comprador **nunca** pode ficar com dois ingressos para a mesma compra, e **nunca** pode ficar sem notificação de forma silenciosa. Falhas precisam ficar visíveis (estado, log ou fila de falhas).
+5. Se o provedor ficar fora do ar por muito tempo, novas compras **não travam** e a API não fica chamando o provedor indefinidamente.
+6. Uma compra confirmada pode ser **cancelada**, liberando o assento para venda.
+7. Organizador só vê dados e relatórios dos próprios eventos. Cliente só vê as próprias compras.
+
+## CPF e LGPD
+
+- O CPF fica em `users` (coluna própria), **opcional no cadastro** do cliente.
+- A **compra exige CPF**: se o usuário não tem, a API devolve erro pedindo que ele atualize o cadastro. Ao emitir o ingresso, o CPF do usuário é **copiado** para o ingresso (conferência na entrada).
+- Proteção: armazenar **criptografado** e manter um **hash** (para busca e unicidade sem expor o valor). Nunca devolver o CPF completo em respostas (use máscara), nunca registrá-lo em logs e nunca enviá-lo no payload ao provedor de notificação.
+- Colete só o mínimo necessário (minimização) e preveja anonimização do CPF.
+
+## Evento
+
+Campos esperados: nome, local, data, horário de abertura da venda e tempo de expiração da reserva. A busca por nome, local e data é um item opcional (Fase 5).
+
+=== .ai/projeto rules ===
+
+# Projeto: API de venda de ingressos com assentos numerados
+
+Teste técnico Back-end Sênior (PHP). API Laravel para venda relâmpago (flash sale) de ingressos com assentos numerados, em fases. O foco avaliado é raciocínio de engenharia sob concorrência e falha: nunca vender o mesmo assento duas vezes, notificação confiável e idempotente, resiliência quando o provedor cai e conformidade com a LGPD.
+
+## Como trabalhar neste projeto
+
+- Responda e documente em português do Brasil, com acentuação correta. Identificadores de código ficam em inglês.
+- Este é um trabalho em pair programming. As **decisões arquiteturais são do usuário**: pergunte antes de propor, e só execute depois de aprovação explícita.
+- Não adicione dependências, pastas base nem arquivos de documentação sem aprovação.
+- O usuário precisa explicar cada escolha em entrevista técnica. Prefira código simples e fácil de alterar ao vivo a abstrações.
+
+## Tudo roda em containers
+
+Nada de PHP, Composer ou Node no host. Use os comandos do `Makefile` (veja `make help`) ou `docker compose exec`:
+
+- `make up` / `make down` / `make ps` / `make logs s=<servico>`
+- `make artisan c="migrate:status"`, `make composer c="require pacote/nome"`, `make tinker`
+- `make test` (Pest em MySQL real, banco `atlas_testing`) e `make pint`
+- `make mysql`, `make redis-cli`
+
+Portas e nome do projeto ficam em `.docker/.env`, não no `.env` do Laravel. Os arquivos de Docker ficam em `.docker/`, e o `docker-compose.yml` fica na raiz.
+
+## Serviços da stack
+
+`nginx` (API), `app` (PHP-FPM 8.5), `worker` (fila Redis), `scheduler`, `init` (instala dependências, migra e popula), `mysql` 8.4, `redis` 7 e `provider`.
+
+`provider/` é um **segundo projeto Laravel**, o provedor de notificação simulado. É um projeto seco: sem Boost e sem configuração de IA própria (valem as da raiz). Só responde na rede interna, em `http://provider:8080` (`NOTIFICATION_PROVIDER_URL`). Seu modo "fora do ar" é o maintenance mode do Laravel (`make provider-down` e `make provider-up`, resposta 503 com `Retry-After`), e a rota `/up` continua 200 em manutenção. Comandos nele usam `make provider-artisan c="..."`.
+
+=== .ai/testes rules ===
+
+# Testes
+
+- Framework: **Pest**. Rodar com `make test` (filtro opcional: `make test f=NomeDoTeste`).
+- Os testes rodam em **MySQL real**, no banco `atlas_testing` (criado automaticamente), configurado no `phpunit.xml`. Não use SQLite em memória: ele não reproduz locks e concorrência, que são o ponto central do teste técnico.
+- Estrutura: `tests/Feature/Api/V1/<Contexto>/` com um arquivo por operação (`StoreEventTest`, `IndexEventTest`...). Cubra sucesso, validação (422), não autenticado (401), sem permissão (403) e acesso ao recurso de outro dono.
+- Cobertura obrigatória nas fases 1 a 3: fluxos de cadastro e listagem, reserva sem duplicidade, expiração da reserva, confirmação com geração única de ingresso, notificação com retry e idempotência, cancelamento.
+- Chamadas HTTP ao provedor são simuladas nos testes unitários e de feature (`Http::fake`). A integração real é validada pelo ambiente Docker.
+- O teste de carga (50+ requisições concorrentes disputando 10 assentos) é um script à parte, com evidência no README.
+
 === foundation rules ===
 
 # Laravel Boost Guidelines
@@ -90,13 +217,6 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Use TitleCase for Enum keys: `FavoritePerson`, `BestLake`, `Monthly`.
 - Prefer PHPDoc blocks over inline comments. Only add inline comments for exceptionally complex logic.
 - Use array shape type definitions in PHPDoc blocks.
-
-=== deployments rules ===
-
-# Deployment
-
-- Laravel can be deployed using [Laravel Cloud](https://cloud.laravel.com/), which is the fastest way to deploy and scale production Laravel applications.
-- Activate the `deploying-to-cloud` skill whenever deploying to Laravel Cloud, configuring Cloud environments or resources, using the Cloud CLI, or troubleshooting Cloud deployments.
 
 === laravel/core rules ===
 

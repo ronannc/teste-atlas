@@ -1,6 +1,6 @@
 # Spec: Setores e assentos
 
-Status: **rascunho para aprovação**
+Status: **aprovada**
 
 ## 1. Objetivo
 
@@ -129,7 +129,9 @@ A geração insere os assentos em **lotes** (por exemplo 1.000 por vez) dentro d
 - **Listagem de assentos:** paginação (15 padrão, teto de 100), filtros `sector_id` e `row`, ordem por setor, fileira e número, todos `available`, `label` e `price_cents` corretos.
 - **Documentação:** as rotas aparecem em `/docs/api`.
 
-## 8. Pontos a confirmar
+## 8. Decisões confirmadas
+
+Todos os pontos abaixo foram aprovados **como sugeridos**:
 
 1. **Mapa fechado depois da abertura da venda** (não se cria, edita nem remove setor).
 2. **Limites:** `rows` e `seats_per_row` de 1 a 100 (até 10.000 assentos por setor); nome do setor único por evento.

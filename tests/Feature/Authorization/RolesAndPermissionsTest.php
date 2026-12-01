@@ -40,6 +40,12 @@ it('never attaches permissions to the admin: the role alone is enough', function
         ->and($admin->can('qualquer.coisa'))->toBeTrue();
 });
 
+it('gives each non-admin role only the event permissions it needs', function () {
+    expect(Role::findByName('organizer', 'web')->permissions->pluck('name')->all())->toBe(['events.manage-own'])
+        ->and(Role::findByName('customer', 'web')->permissions->pluck('name')->all())->toBe(['events.view-any'])
+        ->and(Role::findByName('admin', 'web')->permissions)->toBeEmpty();
+});
+
 it('denies a role that lacks the permission', function () {
     $customer = User::factory()->customer()->create();
 

@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\EventController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OrganizerController;
+use App\Http\Controllers\Api\V1\SectorController;
 use Illuminate\Support\Facades\Route;
 
 // Prefixo final: /api/v1. As rotas entram por escopo (eventos, clientes, organizadores...).
@@ -27,6 +28,11 @@ Route::prefix('v1')->name('v1.')->group(function () {
 
         Route::apiResource('events', EventController::class)->except('update');
         Route::patch('events/{event}', [EventController::class, 'update'])->name('events.update');
+
+        // Setores aninhados no evento: `scoped()` garante que o setor pertence ao evento (senão, 404).
+        Route::apiResource('events.sectors', SectorController::class)->except('update')->scoped();
+        Route::patch('events/{event}/sectors/{sector}', [SectorController::class, 'update'])
+            ->scopeBindings()->name('events.sectors.update');
         // Sem `store`: o cliente se autocadastra em POST /auth/register.
         Route::apiResource('customers', CustomerController::class)->except(['store', 'update']);
         Route::patch('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');

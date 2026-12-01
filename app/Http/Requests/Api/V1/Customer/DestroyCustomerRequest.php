@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests\Api\V1\Customer;
 
+use App\Concerns\ActsOnOwnRecord;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 
 class DestroyCustomerRequest extends FormRequest
 {
+    use ActsOnOwnRecord;
+
     public function authorize(): bool
     {
         return Gate::allows('customers.delete', $this->route('customer'));
@@ -19,12 +22,7 @@ class DestroyCustomerRequest extends FormRequest
     {
         return [
             /** Senha atual. Obrigatória quando o PRÓPRIO cliente se remove. O admin não precisa informar. */
-            'password' => $this->isSelf() ? ['required', 'string', 'current_password:sanctum'] : [],
+            'password' => $this->isOwnRecord('customer') ? ['required', 'string', 'current_password:sanctum'] : [],
         ];
-    }
-
-    private function isSelf(): bool
-    {
-        return $this->user()?->is($this->route('customer')) ?? false;
     }
 }

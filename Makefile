@@ -93,6 +93,10 @@ test: ## Roda a suíte de testes (f=filtro opcional)
 pint: ## Formata o código com Pint
 	$(APP) ./vendor/bin/pint
 
+.PHONY: stan
+stan: ## Análise estática (Larastan/PHPStan)
+	$(APP) ./vendor/bin/phpstan analyse --memory-limit=512M
+
 ##@ Dados
 
 .PHONY: mysql

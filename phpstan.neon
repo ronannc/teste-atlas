@@ -1,0 +1,13 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    # Só o código da aplicação. O nível sobe aos poucos: veja `make stan`.
+    paths:
+        - app
+        - database/factories
+        - database/seeders
+        - routes
+    level: 6
+    # Os tipos de PHPDoc do Laravel nem sempre valem em runtime (ex.: token transitório do Sanctum).
+    treatPhpDocTypesAsCertain: false

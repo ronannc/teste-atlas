@@ -32,7 +32,7 @@ As regras transversais estão em `.ai/guidelines/`.
 | Provedor de notificação | O CPF **nunca** vai no payload enviado ao provedor |
 | Remoção do CPF | `cpf: null` no `PATCH` remove CPF e hash do cadastro. Ingressos já emitidos mantêm a própria cópia |
 | Anonimização | A remoção do cliente zera `cpf` e `cpf_hash` **do cadastro**. O CPF copiado em ingressos já emitidos permanece, para a conferência na entrada |
-| CPF no ingresso | Cópia criptografada feita na emissão. Fica enquanto o ingresso puder ser usado; a retenção depois do evento é definida na spec `reserva-e-checkout` (sugestão: anonimizar após o evento) |
+| CPF no ingresso | Cópia criptografada feita na emissão. O ingresso, e com ele a cópia do CPF, só é mantido **até a data do evento**; depois disso não faz sentido guardá-lo e ele é apagado (rotina agendada, definida na spec `reserva-e-checkout`) |
 | Rotação da `APP_KEY` | Invalida o hash e a criptografia. Exige um comando de re-criptografia, **fora do escopo** deste teste e registrado como limitação |
 
 ## 4. Permissões
@@ -110,4 +110,4 @@ Todos os pontos abaixo foram aprovados **como sugeridos**:
 3. **Remoção do CPF** permitida (`cpf: null`); ingressos já emitidos mantêm a própria cópia.
 4. **Rotação da `APP_KEY`** como limitação conhecida, sem comando de re-criptografia.
 5. **Filtro `has_cpf`** na listagem do admin.
-6. **Remoção do cliente sem trava por compras** (revisão de 01/12/2026): o ingresso emitido continua válido com a própria cópia do CPF, e a retenção desse CPF depois do evento fica para a spec `reserva-e-checkout`.
+6. **Remoção do cliente sem trava por compras** (revisão de 01/12/2026): o ingresso emitido continua válido com a própria cópia do CPF, e esse CPF só é retido **até a data do evento** (depois o ingresso é apagado, por rotina agendada na spec `reserva-e-checkout`). A rota para usar o ingresso na entrada não é requisito e fica para o final.

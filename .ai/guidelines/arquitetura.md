@@ -42,6 +42,10 @@ tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
 
 ## Convenções
 
+- **Traits de FormRequest** (em `app/Concerns`): `NormalizesEmail` (e-mail em minúsculas), `RequiresAtLeastOneField` (PATCH exige ao menos um campo, usado dentro de `after()`) e `ActsOnOwnRecord` (`isOwnRecord('organizer')`, para exigir a senha atual só quando o usuário edita o próprio cadastro). Reaproveite-as. As **regras de validação ficam inline** em `rules()` de propósito: o Scramble lê o `rules()` literalmente para gerar a documentação.
+- **Análise estática:** `make stan` (Larastan, nível 6) deve ficar limpo. Scopes de Eloquent recebem `@param Builder<Model> $query`, e atributos com cast de data são declarados em `@property` na classe do model.
+
+- **Regra de negócio fica no service, não no banco.** Relações entre campos (ex.: a venda abre antes do início do evento) são validadas em um service (`ValidateEventDatesService`) e respondem 422. O banco garante só integridade estrutural: chaves estrangeiras, `unique` e `NOT NULL`. Não crie `CHECK` para regra de negócio.
 - Models usam `$fillable`/atributos do Laravel e relacionamentos tipados. Evite lógica de negócio em models.
 - Regras de domínio que falham lançam exceções em `app/Exceptions`, tratadas para resposta HTTP adequada.
 - Código formatado com Pint (`make pint`).

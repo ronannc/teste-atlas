@@ -15,10 +15,10 @@ Nada de PHP, Composer ou Node no host. Use os comandos do `Makefile` (veja `make
 
 - `make up` / `make down` / `make ps` / `make logs s=<servico>`
 - `make artisan c="migrate:status"`, `make composer c="require pacote/nome"`, `make tinker`
-- `make test` (Pest em MySQL real, banco `atlas_testing`) e `make pint`
+- `make test` (Pest em MySQL real, banco `atlas_testing`), `make pint` e `make stan` (Larastan)
 - `make mysql`, `make redis-cli`
 
-Portas e nome do projeto ficam em `.docker/.env`, não no `.env` do Laravel. Os arquivos de Docker ficam em `.docker/`, e o `docker-compose.yml` fica na raiz.
+O pool do PHP-FPM da API fica em `.docker/app/php-fpm.conf` (30 processos, no lugar dos 5 do padrão da imagem, por causa do teste de carga). Portas e nome do projeto ficam em `.docker/.env`, não no `.env` do Laravel. Os arquivos de Docker ficam em `.docker/`, e o `docker-compose.yml` fica na raiz.
 
 ## Serviços da stack
 

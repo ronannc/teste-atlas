@@ -24,6 +24,12 @@
 - Proteção: armazenar **criptografado** e manter um **hash** (para busca e unicidade sem expor o valor). Nunca devolver o CPF completo em respostas (use máscara), nunca registrá-lo em logs e nunca enviá-lo no payload ao provedor de notificação.
 - Colete só o mínimo necessário (minimização) e preveja anonimização do CPF.
 
-## Evento
+## Evento, setores e assentos
 
-Campos esperados: nome, local, data, horário de abertura da venda e tempo de expiração da reserva. A busca por nome, local e data é um item opcional (Fase 5).
+- Evento: nome, descrição, local, `starts_at` (início), e `sales_open_at` (abertura da venda). Datas em UTC. O **prazo da reserva é global**, não do evento: `config('reservations.ttl_minutes')`, via `RESERVATION_TTL_MINUTES` no `.env` (padrão 10 minutos). Pertence a um organizador.
+- O catálogo é visível a todo cliente logado (todos os eventos, **sem filtro de data por padrão**; filtros de listagem são opcionais). O organizador só gerencia os próprios eventos.
+- `sales_status`: `upcoming` (a venda ainda não abriu), `open` ou `closed` (o evento já começou). **Depois que a venda abre, o evento e o mapa travam**: só nome, descrição e local mudam, e o evento, os setores e os assentos não podem ser criados nem removidos (422).
+- O mapa é gerado em lote por setor (fileiras A, B, ..., Z, AA..., assentos de 1 a N, até 100 x 100). O preço é **por setor**, em **centavos** (inteiro).
+- A tabela `seats` ainda **não tem coluna de estado**: o mecanismo que impede reservar o mesmo assento duas vezes é decisão da spec `reserva-e-checkout`.
+- Um organizador não pode ser removido enquanto tiver evento em aberto (`starts_at` no futuro).
+- O ingresso e a cópia do CPF só são mantidos **até a data do evento**. A rota para "usar o ingresso" na entrada não é requisito e fica por último.

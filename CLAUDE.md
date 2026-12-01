@@ -67,6 +67,10 @@ tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
 
 ## Convenções
 
+- **Traits de FormRequest** (em `app/Concerns`): `NormalizesEmail` (e-mail em minúsculas), `RequiresAtLeastOneField` (PATCH exige ao menos um campo, usado dentro de `after()`) e `ActsOnOwnRecord` (`isOwnRecord('organizer')`, para exigir a senha atual só quando o usuário edita o próprio cadastro). Reaproveite-as. As **regras de validação ficam inline** em `rules()` de propósito: o Scramble lê o `rules()` literalmente para gerar a documentação.
+- **Análise estática:** `make stan` (Larastan, nível 6) deve ficar limpo. Scopes de Eloquent recebem `@param Builder<Model> $query`, e atributos com cast de data são declarados em `@property` na classe do model.
+
+- **Regra de negócio fica no service, não no banco.** Relações entre campos (ex.: a venda abre antes do início do evento) são validadas em um service (`ValidateEventDatesService`) e respondem 422. O banco garante só integridade estrutural: chaves estrangeiras, `unique` e `NOT NULL`. Não crie `CHECK` para regra de negócio.
 - Models usam `$fillable`/atributos do Laravel e relacionamentos tipados. Evite lógica de negócio em models.
 - Regras de domínio que falham lançam exceções em `app/Exceptions`, tratadas para resposta HTTP adequada.
 - Código formatado com Pint (`make pint`).
@@ -99,9 +103,15 @@ tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
 - Proteção: armazenar **criptografado** e manter um **hash** (para busca e unicidade sem expor o valor). Nunca devolver o CPF completo em respostas (use máscara), nunca registrá-lo em logs e nunca enviá-lo no payload ao provedor de notificação.
 - Colete só o mínimo necessário (minimização) e preveja anonimização do CPF.
 
-## Evento
+## Evento, setores e assentos
 
-Campos esperados: nome, local, data, horário de abertura da venda e tempo de expiração da reserva. A busca por nome, local e data é um item opcional (Fase 5).
+- Evento: nome, descrição, local, `starts_at` (início), e `sales_open_at` (abertura da venda). Datas em UTC. O **prazo da reserva é global**, não do evento: `config('reservations.ttl_minutes')`, via `RESERVATION_TTL_MINUTES` no `.env` (padrão 10 minutos). Pertence a um organizador.
+- O catálogo é visível a todo cliente logado (todos os eventos, **sem filtro de data por padrão**; filtros de listagem são opcionais). O organizador só gerencia os próprios eventos.
+- `sales_status`: `upcoming` (a venda ainda não abriu), `open` ou `closed` (o evento já começou). **Depois que a venda abre, o evento e o mapa travam**: só nome, descrição e local mudam, e o evento, os setores e os assentos não podem ser criados nem removidos (422).
+- O mapa é gerado em lote por setor (fileiras A, B, ..., Z, AA..., assentos de 1 a N, até 100 x 100). O preço é **por setor**, em **centavos** (inteiro).
+- A tabela `seats` ainda **não tem coluna de estado**: o mecanismo que impede reservar o mesmo assento duas vezes é decisão da spec `reserva-e-checkout`.
+- Um organizador não pode ser removido enquanto tiver evento em aberto (`starts_at` no futuro).
+- O ingresso e a cópia do CPF só são mantidos **até a data do evento**. A rota para "usar o ingresso" na entrada não é requisito e fica por último.
 
 === .ai/projeto rules ===
 
@@ -122,10 +132,10 @@ Nada de PHP, Composer ou Node no host. Use os comandos do `Makefile` (veja `make
 
 - `make up` / `make down` / `make ps` / `make logs s=<servico>`
 - `make artisan c="migrate:status"`, `make composer c="require pacote/nome"`, `make tinker`
-- `make test` (Pest em MySQL real, banco `atlas_testing`) e `make pint`
+- `make test` (Pest em MySQL real, banco `atlas_testing`), `make pint` e `make stan` (Larastan)
 - `make mysql`, `make redis-cli`
 
-Portas e nome do projeto ficam em `.docker/.env`, não no `.env` do Laravel. Os arquivos de Docker ficam em `.docker/`, e o `docker-compose.yml` fica na raiz.
+O pool do PHP-FPM da API fica em `.docker/app/php-fpm.conf` (30 processos, no lugar dos 5 do padrão da imagem, por causa do teste de carga). Portas e nome do projeto ficam em `.docker/.env`, não no `.env` do Laravel. Os arquivos de Docker ficam em `.docker/`, e o `docker-compose.yml` fica na raiz.
 
 ## Serviços da stack
 

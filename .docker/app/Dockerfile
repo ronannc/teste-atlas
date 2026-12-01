@@ -12,6 +12,7 @@ RUN apt-get update \
 
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 COPY php.ini /usr/local/etc/php/conf.d/zz-app.ini
+COPY php-fpm.conf /usr/local/etc/php-fpm.d/zz-pool.conf
 
 # -o permite UID/GID repetidos (ex.: GID 20 "staff" do macOS), evitando arquivos de root no bind mount.
 RUN groupadd -o -g ${GID} app \

@@ -201,7 +201,6 @@ return [
         'venue' => 'local',
         'starts_at' => 'início do evento',
         'sales_open_at' => 'abertura da venda',
-        'reservation_ttl_minutes' => 'prazo da reserva (minutos)',
         'organizer_id' => 'organizador',
         'price_cents' => 'preço (em centavos)',
         'rows' => 'fileiras',

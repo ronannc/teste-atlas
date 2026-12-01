@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CustomerController;
+use App\Http\Controllers\Api\V1\EventController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OrganizerController;
 use Illuminate\Support\Facades\Route;
@@ -24,6 +25,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::apiResource('organizers', OrganizerController::class)->except('update');
         Route::patch('organizers/{organizer}', [OrganizerController::class, 'update'])->name('organizers.update');
 
+        Route::apiResource('events', EventController::class)->except('update');
+        Route::patch('events/{event}', [EventController::class, 'update'])->name('events.update');
         // Sem `store`: o cliente se autocadastra em POST /auth/register.
         Route::apiResource('customers', CustomerController::class)->except(['store', 'update']);
         Route::patch('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');

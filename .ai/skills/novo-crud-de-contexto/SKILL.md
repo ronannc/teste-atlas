@@ -1,0 +1,32 @@
+---
+name: novo-crud-de-contexto
+description: "Cria o CRUD de um novo contexto da API (ex.: eventos, clientes, organizadores) seguindo o padrão do projeto: controller por escopo, FormRequests, quatro services com execute(), Resource, Policy e testes Pest. Use ao criar qualquer recurso novo em /api/v1."
+---
+
+# Novo CRUD de contexto
+
+Siga a ordem abaixo. Antes de começar, **confirme com o usuário** os campos, as permissões e as regras do contexto, e ative a skill `laravel-best-practices`. Rode tudo pelos containers (`make artisan c="..."`).
+
+1. **Model, migration e factory**: `make artisan c="make:model Nome -mf"`. Tipos corretos, chaves estrangeiras, índices para filtros comuns.
+2. **Policy**: `app/Policies/NomePolicy.php`, com as habilidades `viewAny`, `view`, `create`, `update` e `delete`. Consulta roles/permissions do Spatie e a posse do recurso (organizador só o que é dele).
+3. **FormRequests** em `app/Http/Requests/Api/V1/Nome/`: `IndexNomeRequest` (filtros, busca e `per_page` inteiro entre 1 e 100), `StoreNomeRequest` e `UpdateNomeRequest`.
+4. **Services** em `app/Services/Nome/`, um por operação, cada um com um único método `execute()` que recebe o array validado:
+   - `IndexNomeService::execute(array $filters, int $perPage)` devolve um paginador (15 por padrão).
+   - `StoreNomeService::execute(array $data, User $actor)`, `UpdateNomeService::execute(Nome $nome, array $data)` e `DestroyNomeService::execute(Nome $nome)`. Quem grava abre `DB::transaction`.
+5. **Resource**: `app/Http/Resources/Api/V1/NomeResource.php`. Nunca devolva o model direto.
+6. **Controller** `app/Http/Controllers/Api/V1/NomeController.php` com `index`, `store`, `show`, `update` e `destroy`. Cada método autoriza com `Gate::authorize(...)`, chama o service e devolve o Resource:
+
+```php
+public function store(StoreNomeRequest $request, StoreNomeService $service): JsonResponse
+{
+    Gate::authorize('create', Nome::class);
+
+    $nome = $service->execute($request->validated(), $request->user());
+
+    return NomeResource::make($nome)->response()->setStatusCode(201);
+}
+```
+
+7. **Rotas** em `routes/api.php`, dentro do grupo `v1`, com `auth:sanctum` (exceto rotas públicas, como o cadastro de cliente).
+8. **Testes Pest** em `tests/Feature/Api/V1/Nome/`, um arquivo por operação, cobrindo sucesso, 401, 403, 422 e acesso ao recurso de outro dono. Rode `make test` e `make pint`.
+9. **Documentação**: registre as rotas novas (o que fazem, o que recebem e o que devolvem).

@@ -1,0 +1,40 @@
+# Arquitetura da API
+
+## Camadas
+
+Controller -> FormRequest -> Service -> Resource. Não existe camada de Actions nem de Repository.
+
+- **Controller**: um por escopo, com todos os métodos (`index`, `store`, `show`, `update`, `destroy`). Ex.: `EventController`, `CustomerController`, `OrganizerController`. Só autoriza, chama o service e monta a resposta.
+- **FormRequest**: validação de entrada, um por operação (`IndexEventRequest`, `StoreEventRequest`, `UpdateEventRequest`).
+- **Service**: responsabilidade única, **um por operação** em cada contexto: `IndexXService`, `StoreXService`, `UpdateXService`, `DestroyXService`. Cada um tem um único método público `execute()`. Recebe o array já validado (sem DTO), executa a regra de negócio e abre a própria transação quando grava. Não conhece `Request` nem `Response`.
+- **Resource**: toda resposta passa por API Resource. Nunca devolva o model direto.
+- O `show` não tem service: usa route model binding, autorização por Policy e Resource.
+
+## Estrutura de pastas
+
+```
+app/Enums/                        enums (RoleName: admin, organizer, customer)
+app/Http/Controllers/Api/V1/
+app/Http/Requests/Api/V1/<Contexto>/
+app/Http/Resources/Api/V1/
+app/Services/<Contexto>/
+app/Policies/
+app/Concerns/                     traits compartilhadas
+app/Exceptions/                   exceções de domínio
+routes/api.php                    prefixo v1
+tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
+```
+
+## Autenticação e autorização
+
+- Autenticação: Laravel Sanctum (token pessoal). Rotas protegidas usam `auth:sanctum`.
+- Perfis e permissões: Spatie laravel-permission (roles e permissions associadas ao usuário). Roles: `admin`, `organizer`, `customer` (enum `App\Enums\RoleName`).
+- `admin` é o perfil master, com todas as permissões do sistema.
+- Autorização por Policies (e Gates quando a regra não é de um model). Nos controllers use `Gate::authorize(...)`. As Policies consultam permissions/roles do Spatie e também a posse do recurso: organizador só acessa os próprios eventos, cliente só as próprias compras.
+- Quem pode cadastrar o quê: **cliente se autocadastra (rota pública)**. **Organizador só é cadastrado por admin ou por outro organizador.**
+
+## Convenções
+
+- Models usam `$fillable`/atributos do Laravel e relacionamentos tipados. Evite lógica de negócio em models.
+- Regras de domínio que falham lançam exceções em `app/Exceptions`, tratadas para resposta HTTP adequada.
+- Código formatado com Pint (`make pint`).

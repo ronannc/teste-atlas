@@ -2,25 +2,20 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
     /**
      * Seed the application's database.
+     *
+     * Todos os seeders são idempotentes: o serviço "init" os roda a cada `docker compose up`.
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        // Idempotente: o serviço "init" roda os seeds em todo "docker compose up".
-        User::firstOrCreate(
-            ['email' => 'test@example.com'],
-            User::factory()->raw(['name' => 'Test User', 'email' => 'test@example.com']),
-        );
+        $this->call([
+            RolePermissionSeeder::class,
+            AdminUserSeeder::class,
+        ]);
     }
 }

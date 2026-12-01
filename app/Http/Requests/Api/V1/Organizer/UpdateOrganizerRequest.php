@@ -32,8 +32,11 @@ class UpdateOrganizerRequest extends FormRequest
             'name' => ['sometimes', 'string', 'max:255'],
             /** Único no sistema (o próprio e-mail do organizador é aceito). Guardado em minúsculas. */
             'email' => ['sometimes', 'string', 'email', 'max:255', Rule::unique(User::class, 'email')->ignore($this->route('organizer'))],
-            /** Nova senha, com no mínimo 8 caracteres. Trocar a senha revoga os outros tokens do organizador. */
-            'password' => ['sometimes', 'string', Password::min(8)],
+            /**
+             * Nova senha, com no mínimo 8 caracteres. Exige também `password_confirmation` igual.
+             * Trocar a senha revoga os outros tokens do organizador.
+             */
+            'password' => ['sometimes', 'string', 'confirmed', Password::min(8)],
             /** Senha atual. Obrigatória quando o PRÓPRIO organizador troca a senha. O admin não precisa informar. */
             'current_password' => $this->isSelf() ? ['required_with:password', 'string', 'current_password:sanctum'] : [],
         ];

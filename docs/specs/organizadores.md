@@ -13,10 +13,10 @@ Acesso, login e roles estão em `acesso-e-perfis`. As regras transversais estão
 1. **Só o admin cadastra organizadores.** Não há cadastro público de organizador, e organizador não cadastra outro organizador.
 2. Todo organizador é um `User` com a role `organizer`. A role é definida pelo servidor, nunca vem da requisição.
 3. Só o admin lista e remove organizadores. O organizador pode **ver e editar o próprio cadastro** (nome, e-mail e senha), e nunca o de outro.
-4. Para trocar a **própria senha**, o organizador informa a senha atual (`current_password`). O admin, ao editar um organizador, não precisa dela.
+4. Sempre que uma senha é definida ou trocada (cadastro pelo admin e `PATCH`), ela exige `password_confirmation` igual, como no autocadastro de cliente. Para trocar a **própria senha**, o organizador informa também a senha atual (`current_password`). O admin, ao editar um organizador, não precisa dela.
 5. O e-mail é único em `users`, guardado em minúsculas.
 6. As rotas `{organizer}` só resolvem usuários com a role `organizer`. Um id de admin ou de cliente devolve **404**, como se não existisse.
-7. **Remoção** = anonimização + soft delete (ver seção 6). Os eventos do organizador continuam existindo, e a remoção é **bloqueada** enquanto ele tiver evento futuro ou com venda. Essa checagem passa a valer quando a spec `eventos` for implementada.
+7. **Remoção** = anonimização + soft delete (ver seção 6). Os eventos do organizador continuam existindo, e a remoção é **bloqueada** enquanto ele tiver evento **em aberto** (`starts_at` no futuro); eventos que já aconteceram não bloqueiam. Essa checagem passa a valer quando a spec `eventos` for implementada.
 8. A listagem é paginada (15 por padrão, `per_page` até 100).
 
 ## 3. Permissões
@@ -50,6 +50,7 @@ Query: `search` (parte do nome ou do e-mail), `sort` (`name`, `email` ou `create
 | `name` | obrigatório, texto, máx. 255 |
 | `email` | obrigatório, e-mail válido, único, máx. 255 |
 | `password` | obrigatório, mínimo 8 caracteres |
+| `password_confirmation` | obrigatório, igual a `password` |
 
 - **201**: `UserResource` com `role: "organizer"`.
 - **403** / **422**.
@@ -67,6 +68,7 @@ Todos os campos são opcionais, mas ao menos um deve vir.
 | `name` | texto, máx. 255 |
 | `email` | e-mail válido, único (ignora o próprio), máx. 255 |
 | `password` | mínimo 8 caracteres |
+| `password_confirmation` | obrigatório quando `password` vem, igual a ela |
 | `current_password` | **obrigatório quando o próprio organizador envia `password`**, e deve conferir com a senha atual |
 
 - **200**: `UserResource` atualizado. Trocar a senha **revoga os outros tokens** do usuário.
@@ -75,7 +77,7 @@ Todos os campos são opcionais, mas ao menos um deve vir.
 ### `DELETE /organizers/{organizer}` (admin)
 
 - **204**: organizador anonimizado e removido. **403**: não é admin. **404**.
-- **422**: bloqueado por evento futuro ou com venda (regra ativada com a spec `eventos`).
+- **422**: bloqueado por evento em aberto (`starts_at` no futuro). Regra ativada com a spec `eventos`.
 
 ## 5. UserResource
 
@@ -114,6 +116,6 @@ Sem tabela nova. Alteração em `users`: coluna `deleted_at` (soft deletes), com
 Todos os pontos abaixo foram aprovados **como sugeridos**:
 
 1. **Organizador edita o próprio cadastro** (nome, e-mail, senha) e vê o próprio registro. Sugestão: sim, sem poder se remover.
-2. **Remoção como anonimização + soft delete**, bloqueada quando há evento futuro ou com venda.
+2. **Remoção como anonimização + soft delete**, bloqueada só quando há evento em aberto; eventos que já aconteceram não bloqueiam.
 3. **Senha atual obrigatória** na troca da própria senha, e revogação dos outros tokens depois da troca.
 4. **Filtros da listagem:** `search`, `sort` (`name`, `email`, `created_at`) e `direction`.

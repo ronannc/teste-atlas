@@ -49,7 +49,7 @@ it('frees the original email for a new registration', function () {
     actingWithToken($this->admin)->deleteJson("/api/v1/organizers/{$this->organizer->id}")->assertNoContent();
 
     actingWithToken($this->admin)
-        ->postJson('/api/v1/organizers', ['name' => 'Nova Ana', 'email' => 'ana@show.test', 'password' => 'senha-nova-123'])
+        ->postJson('/api/v1/organizers', ['name' => 'Nova Ana', 'email' => 'ana@show.test', 'password' => 'senha-nova-123', 'password_confirmation' => 'senha-nova-123'])
         ->assertCreated();
 });
 

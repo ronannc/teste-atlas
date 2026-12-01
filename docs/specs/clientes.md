@@ -14,9 +14,9 @@ As regras transversais estão em `.ai/guidelines/`.
 2. O admin lista, vê, edita e remove qualquer cliente. O **cliente vê, edita e remove só o próprio cadastro**. Organizador não acessa clientes.
 3. Todo cliente é um `User` com a role `customer`. As rotas `{customer}` só resolvem usuários com essa role. Outro id devolve **404**.
 4. E-mail único e em minúsculas, como no cadastro.
-5. Trocar a **própria senha** exige `current_password`. O admin, ao editar, não precisa dela. Trocar a senha revoga os outros tokens do usuário.
+5. Trocar a senha exige `password_confirmation` igual, como no autocadastro. Trocar a **própria senha** exige também `current_password`. O admin, ao editar, não precisa dela. Trocar a senha revoga os outros tokens do usuário.
 6. O **CPF é opcional** no cadastro e no perfil. A **compra o exige** (spec `reserva-e-checkout`): sem CPF, a API recusa a compra com erro pedindo que o cliente atualize o cadastro. Ao emitir o ingresso, o CPF do cadastro é copiado para ele.
-7. **Remoção** = anonimização + soft delete (`AnonymizeUserService`, ver `organizadores`, seção 6). Fica **bloqueada** enquanto o cliente tiver reserva ativa ou ingresso de evento futuro, regra ativada com a spec `reserva-e-checkout`. O cliente que se remove informa a própria senha (`password`) para confirmar.
+7. **Remoção** = anonimização + soft delete (`AnonymizeUserService`, ver `organizadores`, seção 6), **sem trava por compras**. A conta deixa de existir, mas **os ingressos já emitidos e não usados continuam válidos**: cada ingresso guarda o próprio código e a própria cópia do CPF, e a validação na entrada (spec `reserva-e-checkout`) não depende do cadastro. As **reservas temporárias em andamento** do cliente são canceladas e os assentos voltam à venda. O cliente que se remove informa a própria senha (`password`) para confirmar.
 8. A listagem é paginada (15 por padrão, `per_page` até 100).
 
 ## 3. CPF e LGPD
@@ -30,8 +30,9 @@ As regras transversais estão em `.ai/guidelines/`.
 | Respostas | Sempre **mascarado** (`***.982.247-**`) e o `has_cpf`. O valor completo e o hash nunca saem pela API |
 | Logs | O CPF nunca é registrado. `cpf`, `cpf_hash`, `password` e `current_password` entram na lista `dontFlash` das exceções |
 | Provedor de notificação | O CPF **nunca** vai no payload enviado ao provedor |
-| Remoção do CPF | `cpf: null` no `PATCH` remove CPF e hash. Fica bloqueado enquanto houver reserva ativa ou ingresso de evento futuro |
-| Anonimização | A remoção do cliente zera `cpf` e `cpf_hash` |
+| Remoção do CPF | `cpf: null` no `PATCH` remove CPF e hash do cadastro. Ingressos já emitidos mantêm a própria cópia |
+| Anonimização | A remoção do cliente zera `cpf` e `cpf_hash` **do cadastro**. O CPF copiado em ingressos já emitidos permanece, para a conferência na entrada |
+| CPF no ingresso | Cópia criptografada feita na emissão. Fica enquanto o ingresso puder ser usado; a retenção depois do evento é definida na spec `reserva-e-checkout` (sugestão: anonimizar após o evento) |
 | Rotação da `APP_KEY` | Invalida o hash e a criptografia. Exige um comando de re-criptografia, **fora do escopo** deste teste e registrado como limitação |
 
 ## 4. Permissões
@@ -68,6 +69,7 @@ Todos os campos são opcionais, mas ao menos um deve vir.
 | `name` | texto, máx. 255 |
 | `email` | e-mail válido, único (ignora o próprio), máx. 255 |
 | `password` | mínimo 8 caracteres |
+| `password_confirmation` | obrigatório quando `password` vem, igual a ela |
 | `current_password` | obrigatório quando o próprio cliente envia `password` |
 | `cpf` | CPF válido e único, ou `null` para remover |
 
@@ -77,7 +79,7 @@ Todos os campos são opcionais, mas ao menos um deve vir.
 
 - Quando é o próprio cliente, exige `password` no corpo.
 - **204**: cliente anonimizado e removido. **403** / **404**.
-- **422**: senha errada, ou bloqueio por reserva ativa ou ingresso de evento futuro.
+- **422**: senha errada (quando o próprio cliente se remove).
 
 ## 6. UserResource
 
@@ -97,7 +99,7 @@ Sem tabela nova. Usa `cpf`, `cpf_hash` (já criados) e o soft delete de `users` 
 - `cpf: null` remove CPF e hash;
 - remoção: cliente exige a própria senha, admin não; dados anonimizados (nome, e-mail, CPF, hash), tokens revogados, não autentica mais, some das listagens e o e-mail original pode ser reutilizado;
 - `cpf`, `password` e `current_password` não aparecem em logs nem em respostas de erro;
-- bloqueios por reserva ativa e por ingresso de evento futuro (testados com a spec `reserva-e-checkout`).
+- remoção **sem trava por compras**: com ingresso não usado, o cliente é anonimizado e o ingresso continua válido com a própria cópia do CPF; reservas temporárias em andamento são canceladas (testado com a spec `reserva-e-checkout`).
 
 ## 9. Decisões confirmadas
 
@@ -105,6 +107,7 @@ Todos os pontos abaixo foram aprovados **como sugeridos**:
 
 1. **Sem `POST /customers`:** o cadastro é só o autocadastro (`/auth/register`). Concorda?
 2. **Cliente edita e remove o próprio cadastro**, com senha atual para trocar a senha e para se remover.
-3. **Remoção do CPF** permitida (`cpf: null`), exceto com reserva ativa ou ingresso de evento futuro.
+3. **Remoção do CPF** permitida (`cpf: null`); ingressos já emitidos mantêm a própria cópia.
 4. **Rotação da `APP_KEY`** como limitação conhecida, sem comando de re-criptografia.
 5. **Filtro `has_cpf`** na listagem do admin.
+6. **Remoção do cliente sem trava por compras** (revisão de 01/12/2026): o ingresso emitido continua válido com a própria cópia do CPF, e a retenção desse CPF depois do evento fica para a spec `reserva-e-checkout`.

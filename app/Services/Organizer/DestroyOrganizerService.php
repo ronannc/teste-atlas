@@ -12,8 +12,8 @@ class DestroyOrganizerService
     /**
      * Remove o organizador por anonimização + soft delete.
      *
-     * A trava "organizador com evento futuro ou com venda não pode ser removido" entra junto com a
-     * spec `eventos`, quando existirem eventos.
+     * A trava "organizador com evento em aberto (`starts_at` no futuro) não pode ser removido" entra
+     * junto com a spec `eventos`; eventos que já aconteceram não bloqueiam.
      */
     public function execute(User $organizer): void
     {

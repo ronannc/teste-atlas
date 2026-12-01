@@ -34,11 +34,12 @@ class StoreOrganizerRequest extends FormRequest
             /** Único no sistema. É guardado em letras minúsculas. */
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique(User::class, 'email')],
             /**
-             * Senha inicial, com no mínimo 8 caracteres. O organizador pode trocá-la depois.
+             * Senha inicial, com no mínimo 8 caracteres. Exige também `password_confirmation` igual.
+             * O organizador pode trocá-la depois.
              *
              * @example senha-inicial-1
              */
-            'password' => ['required', 'string', Password::min(8)],
+            'password' => ['required', 'string', 'confirmed', Password::min(8)],
         ];
     }
 }

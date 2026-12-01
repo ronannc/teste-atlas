@@ -16,6 +16,7 @@ function organizerPayload(array $overrides = []): array
         'name' => 'Ana Organizadora',
         'email' => 'ana@show.test',
         'password' => 'senha-inicial-1',
+        'password_confirmation' => 'senha-inicial-1',
     ], $overrides);
 }
 
@@ -51,8 +52,10 @@ it('rejects invalid data', function (array $overrides, string $field) {
 })->with([
     'missing name' => [['name' => ''], 'name'],
     'invalid email' => [['email' => 'nao-e-email'], 'email'],
-    'missing password' => [['password' => ''], 'password'],
-    'short password' => [['password' => 'curta'], 'password'],
+    'missing password' => [['password' => '', 'password_confirmation' => ''], 'password'],
+    'short password' => [['password' => 'curta', 'password_confirmation' => 'curta'], 'password'],
+    'password confirmation mismatch' => [['password_confirmation' => 'outra-coisa-1'], 'password'],
+    'missing password confirmation' => [['password_confirmation' => ''], 'password'],
 ]);
 
 it('rejects a duplicated email', function () {

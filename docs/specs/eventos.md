@@ -13,14 +13,14 @@ Acesso e roles estão em `acesso-e-perfis`. As regras transversais estão em `.a
 1. Todo evento pertence a **um organizador** (`organizer_id`).
 2. O **organizador** cadastra eventos para si, e vê, edita e remove **só os próprios**. O **admin** faz tudo, em qualquer evento. O **cliente** só consulta (leitura).
 3. Todas as rotas exigem login, inclusive a consulta do cliente.
-4. O **cliente** enxerga **todos** os eventos de **todos** os organizadores (é o catálogo), mas só os que **ainda não começaram** (`starts_at` no futuro). Organizador e admin veem também os eventos passados dentro do seu escopo.
+4. O **cliente** enxerga **todos** os eventos de **todos** os organizadores (é o catálogo), **sem filtro de data por padrão**. Todos os filtros da listagem (nome, local, data) são **opcionais**. Organizador e admin seguem o escopo da role.
 5. **Datas:** `starts_at` (início do evento) deve estar no futuro ao criar. `sales_open_at` (abertura da venda) deve ser **anterior** a `starts_at`, e pode estar no passado. Tudo é gravado em UTC e trafega em ISO 8601.
 6. `reservation_ttl_minutes` é o prazo da reserva temporária, de 1 a 60 minutos (padrão 10).
 7. A venda é considerada **aberta** de `sales_open_at` até `starts_at`. A resposta traz `sales_status`: `upcoming` (ainda não abriu), `open` (aberta) ou `closed` (o evento já começou).
 8. **Depois que a venda abre, o evento fica travado:** só `name`, `description` e `venue` podem mudar. `starts_at`, `sales_open_at` e `reservation_ttl_minutes` ficam congelados, porque mudá-los no meio de uma venda relâmpago altera as regras de quem já está disputando assentos.
 9. **Remoção:** só **antes da abertura da venda**. Remove também os setores e assentos do evento. Depois de aberta a venda, o evento não pode ser removido.
 10. Na criação por **admin**, é obrigatório informar `organizer_id` de um usuário com a role `organizer`. Quando quem cria é um organizador, qualquer `organizer_id` enviado é ignorado e vale o dele.
-11. Um organizador **não pode ser removido enquanto tiver evento futuro** (`starts_at` no futuro). Eventos passados ficam preservados como histórico, porque a remoção do organizador é soft delete. Essa trava é implementada junto com esta spec.
+11. Um organizador **não pode ser removido enquanto tiver evento em aberto** (`starts_at` no futuro). Eventos que já aconteceram não bloqueiam e ficam preservados como histórico, porque a remoção do organizador é soft delete. Essa trava é implementada junto com esta spec.
 12. Erros de regra de negócio (evento travado, remoção bloqueada) respondem **422** com `message`.
 13. A listagem é paginada (15 por padrão, `per_page` até 100).
 
@@ -35,7 +35,7 @@ Permissions (formato `recurso.ação`):
 
 | Ação | Admin | Organizador | Cliente |
 |---|---|---|---|
-| Listar | todos | só os próprios | catálogo (eventos futuros) |
+| Listar | todos | só os próprios | catálogo (todos os eventos) |
 | Ver um evento | qualquer | só o próprio | qualquer |
 | Cadastrar | sim, informando `organizer_id` | sim, para si | não |
 | Editar | qualquer | só o próprio | não |
@@ -51,9 +51,9 @@ Prefixo `/api/v1`, todos com `auth:sanctum`. Controller: `EventController` (`ind
 
 ### `GET /events`
 
-O escopo vem da role: admin vê tudo, organizador vê os próprios, cliente vê o catálogo de eventos futuros.
+O escopo vem da role: admin vê tudo, organizador vê os próprios, cliente vê o catálogo de todos os eventos.
 
-Query: `search` (parte do nome ou do local), `starts_from` e `starts_to` (datas, filtram `starts_at`), `organizer_id` (só admin), `sort` (`name`, `starts_at`, `sales_open_at` ou `created_at`; padrão `starts_at`), `direction` (padrão `asc`), `page` e `per_page` (1 a 100; padrão 15).
+Query (todos os filtros são opcionais e nenhum é aplicado por padrão): `search` (parte do nome ou do local), `starts_from` e `starts_to` (datas, filtram `starts_at`), `organizer_id` (só admin), `sort` (`name`, `starts_at`, `sales_open_at` ou `created_at`; padrão `starts_at`), `direction` (padrão `asc`), `page` e `per_page` (1 a 100; padrão 15).
 
 - **200**: lista paginada de `EventResource`. **403** / **422**.
 
@@ -122,22 +122,22 @@ Tabela `events`:
 
 ## 8. Casos de teste esperados (Pest, MySQL)
 
-- **Escopo da listagem:** admin vê todos; organizador só os próprios; cliente vê todos os futuros e **não** vê os que já começaram; organizador não vê evento de outro organizador.
+- **Escopo da listagem:** admin vê todos; organizador só os próprios; cliente vê os eventos de todos os organizadores, inclusive os que já começaram, sem filtro de data por padrão; organizador não vê evento de outro organizador.
 - **Filtros e paginação:** `search` por nome e por local (com escape de curingas), `starts_from` e `starts_to`, `organizer_id` só para admin, `sort` e `direction`, 15 por padrão, `per_page` até 100.
 - **Cadastro:** organizador cria para si e ignora `organizer_id` enviado; admin exige `organizer_id` e ele deve ser um organizador; cliente recebe 403; 403 antes de 422; 422 para datas inválidas (`starts_at` no passado, `sales_open_at` depois de `starts_at`), TTL fora de 1 a 60 e campos ausentes; padrão de 10 minutos.
 - **Ver:** cliente vê qualquer evento; organizador só o próprio (403 no de outro); `organizer_id` aparece só para admin e dono; `sales_status` correto nos três estados.
 - **Editar:** dono e admin editam; outro organizador e cliente recebem 403; ao menos um campo; `starts_at` e `sales_open_at` continuam consistentes; **depois que a venda abre**, mudar datas ou TTL dá 422 e mudar nome, descrição e local continua permitido.
 - **Remover:** dono e admin removem antes da venda e os setores e assentos somem junto; depois da venda aberta dá 422; outro organizador e cliente recebem 403.
-- **Organizador:** remoção bloqueada com evento futuro (422) e liberada quando só há eventos passados.
+- **Organizador:** remoção bloqueada com evento em aberto (`starts_at` no futuro, 422) e liberada quando só há eventos que já aconteceram.
 - **Permissions e seeder:** idempotente, `customer` com `events.view-any` e `organizer` com `events.manage-own`.
 - **Documentação:** as rotas aparecem em `/docs/api` com o cadeado do Bearer.
 
 ## 9. Pontos a confirmar
 
-1. **Catálogo do cliente só com eventos futuros**, enquanto organizador e admin veem também os passados.
+1. **Catálogo do cliente sem filtro de data por padrão**; todos os filtros de listagem são opcionais.
 2. **Evento travado depois da abertura da venda:** só nome, descrição e local mudam, e a remoção só é permitida antes dela.
 3. **TTL da reserva de 1 a 60 minutos**, padrão 10.
 4. **Admin informa `organizer_id` ao criar**, e organizador cria sempre para si.
 5. **Organizador sem acesso ao evento de outro responde 403** (e não 404).
 6. **`sales_status` calculado** na resposta (`upcoming`, `open`, `closed`).
-7. **Trava na remoção de organizador** com evento futuro, implementada junto com esta spec (422).
+7. **Trava na remoção de organizador** só com evento em aberto (`starts_at` no futuro), implementada junto com esta spec (422); eventos que já aconteceram não bloqueiam.

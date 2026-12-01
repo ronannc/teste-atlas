@@ -15,7 +15,7 @@ beforeEach(function () {
 
 it('lets the admin edit any organizer without the current password', function () {
     actingWithToken($this->admin)
-        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['name' => 'Novo Nome', 'password' => 'nova-senha-1'])
+        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['name' => 'Novo Nome', 'password' => 'nova-senha-1', 'password_confirmation' => 'nova-senha-1'])
         ->assertOk()
         ->assertJsonPath('data.name', 'Novo Nome');
 
@@ -45,17 +45,17 @@ it('accepts his own email unchanged, but rejects another account email', functio
 
 it('requires the current password when the organizer changes his own password', function () {
     actingWithToken($this->organizer)
-        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1'])
+        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1', 'password_confirmation' => 'nova-senha-1'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('current_password');
 
     actingWithToken($this->organizer)
-        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1', 'current_password' => 'errada-123'])
+        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1', 'password_confirmation' => 'nova-senha-1', 'current_password' => 'errada-123'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('current_password');
 
     actingWithToken($this->organizer)
-        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1', 'current_password' => 'senha-atual-1'])
+        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1', 'password_confirmation' => 'nova-senha-1', 'current_password' => 'senha-atual-1'])
         ->assertOk();
 
     $this->postJson('/api/v1/auth/login', ['email' => 'ana@show.test', 'password' => 'nova-senha-1'])->assertOk();
@@ -67,7 +67,7 @@ it('keeps the current token but revokes the others when the organizer changes hi
 
     app('auth')->forgetGuards();
     $this->withToken($current)
-        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1', 'current_password' => 'senha-atual-1'])
+        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1', 'password_confirmation' => 'nova-senha-1', 'current_password' => 'senha-atual-1'])
         ->assertOk();
 
     expect($this->organizer->tokens()->pluck('name')->all())->toBe(['atual']);
@@ -78,7 +78,7 @@ it('revokes every token of the organizer when the admin changes the password', f
     $this->organizer->createToken('b');
 
     actingWithToken($this->admin)
-        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1'])
+        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1', 'password_confirmation' => 'nova-senha-1'])
         ->assertOk();
 
     expect($this->organizer->tokens()->count())->toBe(0);
@@ -110,4 +110,18 @@ it('does not let the client change the role', function () {
         ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['name' => 'Ana', 'role' => 'admin'])
         ->assertOk()
         ->assertJsonPath('data.role', 'organizer');
+});
+
+it('requires the password confirmation to match when changing the password', function () {
+    actingWithToken($this->admin)
+        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('password');
+
+    actingWithToken($this->admin)
+        ->patchJson("/api/v1/organizers/{$this->organizer->id}", ['password' => 'nova-senha-1', 'password_confirmation' => 'diferente-123'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('password');
+
+    expect(Hash::check('senha-atual-1', $this->organizer->fresh()->password))->toBeTrue();
 });

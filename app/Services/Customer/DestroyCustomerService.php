@@ -10,10 +10,10 @@ class DestroyCustomerService
     public function __construct(private readonly AnonymizeUserService $anonymize) {}
 
     /**
-     * Remove o cliente por anonimização + soft delete (zera nome, e-mail, CPF e hash).
+     * Remove o cliente por anonimização + soft delete (zera nome, e-mail, CPF e hash do cadastro).
      *
-     * A trava "cliente com reserva ativa ou ingresso de evento futuro não pode ser removido" entra
-     * junto com a spec `reserva-e-checkout`, quando existirem reservas e ingressos.
+     * Não há trava por compras: ingressos já emitidos continuam válidos com a própria cópia do CPF,
+     * e as reservas temporárias em andamento passam a ser canceladas na spec `reserva-e-checkout`.
      */
     public function execute(User $customer): void
     {

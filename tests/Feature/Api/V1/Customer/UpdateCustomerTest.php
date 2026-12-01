@@ -24,7 +24,7 @@ it('lets a customer edit his own name and email', function () {
 
 it('lets the admin edit any customer without the current password', function () {
     actingWithToken($this->admin)
-        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'nova-senha-1'])
+        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'nova-senha-1', 'password_confirmation' => 'nova-senha-1'])
         ->assertOk();
 
     expect(Hash::check('nova-senha-1', $this->customer->fresh()->password))->toBeTrue();
@@ -32,15 +32,15 @@ it('lets the admin edit any customer without the current password', function () 
 
 it('requires the current password when the customer changes his own password', function () {
     actingWithToken($this->customer)
-        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'nova-senha-1'])
+        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'nova-senha-1', 'password_confirmation' => 'nova-senha-1'])
         ->assertUnprocessable()->assertJsonValidationErrors('current_password');
 
     actingWithToken($this->customer)
-        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'nova-senha-1', 'current_password' => 'errada-123'])
+        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'nova-senha-1', 'password_confirmation' => 'nova-senha-1', 'current_password' => 'errada-123'])
         ->assertUnprocessable()->assertJsonValidationErrors('current_password');
 
     actingWithToken($this->customer)
-        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'nova-senha-1', 'current_password' => 'senha-atual-1'])
+        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'nova-senha-1', 'password_confirmation' => 'nova-senha-1', 'current_password' => 'senha-atual-1'])
         ->assertOk();
 });
 
@@ -50,7 +50,7 @@ it('keeps the current token and revokes the others when the customer changes his
 
     app('auth')->forgetGuards();
     $this->withToken($current)
-        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'nova-senha-1', 'current_password' => 'senha-atual-1'])
+        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'nova-senha-1', 'password_confirmation' => 'nova-senha-1', 'current_password' => 'senha-atual-1'])
         ->assertOk();
 
     expect($this->customer->tokens()->pluck('name')->all())->toBe(['atual']);
@@ -120,10 +120,28 @@ it('rejects duplicated email, short password and empty body', function () {
         ->assertUnprocessable()->assertJsonValidationErrors('email');
 
     actingWithToken($this->admin)
-        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'curta'])
+        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'curta', 'password_confirmation' => 'curta'])
         ->assertUnprocessable()->assertJsonValidationErrors('password');
 
     actingWithToken($this->customer)
         ->patchJson("/api/v1/customers/{$this->customer->id}", [])
         ->assertUnprocessable()->assertJsonValidationErrors('name');
+});
+
+it('requires the password confirmation to match when changing the password', function () {
+    actingWithToken($this->admin)
+        ->patchJson("/api/v1/customers/{$this->customer->id}", ['password' => 'nova-senha-1'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('password');
+
+    actingWithToken($this->customer)
+        ->patchJson("/api/v1/customers/{$this->customer->id}", [
+            'password' => 'nova-senha-1',
+            'password_confirmation' => 'diferente-123',
+            'current_password' => 'senha-atual-1',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('password');
+
+    expect(Hash::check('senha-atual-1', $this->customer->fresh()->password))->toBeTrue();
 });

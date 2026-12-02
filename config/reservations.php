@@ -34,8 +34,8 @@ return [
     | Conciliação de reservas
     |--------------------------------------------------------------------------
     |
-    | De quantos em quantos minutos a rotina marca as reservas vencidas, apaga os itens delas e
-    | recalcula os indicadores. É só limpeza e relatório: a disponibilidade dos assentos não depende
+    | De quantos em quantos minutos a rotina apaga os itens das reservas vencidas e recalcula
+    | os indicadores. É só limpeza e relatório: a disponibilidade dos assentos não depende
     | dela. Use um divisor de 60 (1, 2, 3, 4, 5, 6, 10, 12, 15, 20 ou 30).
     |
     */

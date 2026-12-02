@@ -1,6 +1,9 @@
 <?php
 
 use App\Models\Event;
+use App\Models\Reservation;
+use App\Models\ReservationItem;
+use App\Models\Seat;
 use App\Models\Sector;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
@@ -13,7 +16,7 @@ beforeEach(function () {
     $this->event = Event::factory()->ownedBy($this->organizer)->create();
 });
 
-it('lists the seats with label, sector, price and the provisional available status', function () {
+it('lists the seats with label, sector, price and the available status', function () {
     Sector::factory()->for($this->event)->withSeats()->create(['name' => 'Pista', 'price_cents' => 12000, 'rows_count' => 1, 'seats_per_row' => 2]);
 
     actingWithToken($this->customer)->getJson("/api/v1/events/{$this->event->id}/seats")
@@ -96,4 +99,46 @@ it('requires authentication and an existing event', function () {
     $this->getJson("/api/v1/events/{$this->event->id}/seats")->assertUnauthorized();
 
     actingWithToken($this->customer)->getJson('/api/v1/events/999999/seats')->assertNotFound();
+});
+
+function holdSeatOf(Seat $seat, User $buyer, string $state): void
+{
+    $reservation = Reservation::factory()
+        ->state(['user_id' => $buyer->id, 'event_id' => $seat->event_id])
+        ->when($state === 'sold', fn ($f) => $f->confirmed())
+        ->when($state === 'expired', fn ($f) => $f->expired())
+        ->create();
+
+    ReservationItem::factory()->create(['reservation_id' => $reservation->id, 'seat_id' => $seat->id]);
+}
+
+it('shows available, reserved and sold, and treats an expired reservation as available', function () {
+    Sector::factory()->for($this->event)->withSeats()->create(['rows_count' => 1, 'seats_per_row' => 4]);
+    $seats = Seat::query()->where('event_id', $this->event->id)->orderBy('number')->get();
+    holdSeatOf($seats[1], $this->customer, 'pending');
+    holdSeatOf($seats[2], $this->customer, 'sold');
+    holdSeatOf($seats[3], $this->customer, 'expired');
+
+    $status = actingWithToken($this->customer)->getJson("/api/v1/events/{$this->event->id}/seats")
+        ->assertOk()->json('data.*.status');
+
+    expect($status)->toBe(['available', 'reserved', 'sold', 'available']);
+});
+
+it('filters by status', function () {
+    Sector::factory()->for($this->event)->withSeats()->create(['rows_count' => 1, 'seats_per_row' => 4]);
+    $seats = Seat::query()->where('event_id', $this->event->id)->orderBy('number')->get();
+    holdSeatOf($seats[1], $this->customer, 'pending');
+    holdSeatOf($seats[2], $this->customer, 'sold');
+    holdSeatOf($seats[3], $this->customer, 'expired');
+
+    $labels = fn (string $status) => actingWithToken($this->customer)
+        ->getJson("/api/v1/events/{$this->event->id}/seats?status={$status}")->assertOk()->json('data.*.label');
+
+    expect($labels('available'))->toBe(['A-1', 'A-4'])
+        ->and($labels('reserved'))->toBe(['A-2'])
+        ->and($labels('sold'))->toBe(['A-3']);
+
+    actingWithToken($this->customer)->getJson("/api/v1/events/{$this->event->id}/seats?status=foo")
+        ->assertUnprocessable()->assertJsonValidationErrors('status');
 });

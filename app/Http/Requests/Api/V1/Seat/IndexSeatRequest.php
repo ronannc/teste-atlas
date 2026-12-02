@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Seat;
 
+use App\Models\Seat;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -37,6 +38,8 @@ class IndexSeatRequest extends FormRequest
              * @example A
              */
             'row' => ['nullable', 'string', 'max:4', 'alpha'],
+            /** Filtra pela situação do assento: `available`, `reserved` ou `sold`. */
+            'status' => ['nullable', Rule::in(Seat::STATUSES)],
             /** Número da página. */
             'page' => ['nullable', 'integer', 'min:1'],
             /**

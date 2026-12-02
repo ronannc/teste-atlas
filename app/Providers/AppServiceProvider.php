@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Enums\RoleName;
+use App\Models\Reservation;
 use App\Models\User;
 use App\Policies\CustomerPolicy;
 use App\Policies\OrganizerPolicy;
@@ -76,6 +77,15 @@ class AppServiceProvider extends ServiceProvider
 
         Route::bind('customer', fn (string $value): User => User::query()
             ->role(RoleName::Customer->value)
+            ->whereKey($value)
+            ->firstOrFail());
+
+        // Cliente só enxerga as próprias reservas: a de outro responde 404 (não vaza que existe). O admin vê todas.
+        Route::bind('reservation', fn (string $value): Reservation => Reservation::query()
+            ->unless(
+                request()->user()?->hasRole(RoleName::Admin) ?? true,
+                fn ($query) => $query->where('user_id', request()->user()?->getKey()),
+            )
             ->whereKey($value)
             ->firstOrFail());
     }

@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\EventController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OrganizerController;
+use App\Http\Controllers\Api\V1\ReservationController;
 use App\Http\Controllers\Api\V1\SeatController;
 use App\Http\Controllers\Api\V1\SectorController;
 use Illuminate\Support\Facades\Route;
@@ -36,6 +37,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
             ->scopeBindings()->name('events.sectors.update');
 
         Route::get('events/{event}/seats', [SeatController::class, 'index'])->name('events.seats.index');
+
+        Route::post('events/{event}/reservations', [ReservationController::class, 'store'])->name('events.reservations.store');
+        Route::get('reservations', [ReservationController::class, 'index'])->name('reservations.index');
+        Route::get('reservations/{reservation}', [ReservationController::class, 'show'])->name('reservations.show');
 
         // Sem `store`: o cliente se autocadastra em POST /auth/register.
         Route::apiResource('customers', CustomerController::class)->except(['store', 'update']);

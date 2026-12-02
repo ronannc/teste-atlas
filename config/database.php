@@ -61,6 +61,9 @@ return [
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+                // Quanto uma consulta espera por um lock de linha antes de desistir (erro 1205). O padrão do
+                // MySQL, 50 s, deixaria a API presa numa venda relâmpago. Definido uma vez, ao abrir a conexão.
+                Mysql::ATTR_INIT_COMMAND => 'SET SESSION innodb_lock_wait_timeout = '.max(1, (int) env('DB_LOCK_WAIT_TIMEOUT', 1)),
             ]) : [],
         ],
 

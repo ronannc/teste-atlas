@@ -28,12 +28,12 @@ class SeatResource extends JsonResource
             /** Preço do assento (o do setor), em centavos de real. */
             'price_cents' => $this->sector->price_cents,
             /**
-             * Provisório: até a spec de reserva, todos os assentos estão `available`. Depois passa a ser
-             * `available`, `reserved` ou `sold`.
+             * `available` (livre, inclusive com reserva vencida), `reserved` (segurado por uma reserva ainda
+             * dentro do prazo) ou `sold` (compra confirmada).
              *
              * @var 'available'|'reserved'|'sold'
              */
-            'status' => 'available',
+            'status' => $this->status,
         ];
     }
 }

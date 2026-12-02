@@ -9,11 +9,15 @@
 - **Toda listagem é paginada.** Padrão de **15** itens por página. O cliente controla com `per_page`, com **máximo de 100**. Valide no FormRequest da listagem: `per_page` inteiro, `min:1`, `max:100`, e use `$request->integer('per_page', 15)`.
 - Listagens aceitam filtro e busca por query string, validados no `IndexXRequest` e aplicados no `IndexXService`.
 - Status: 201 em criação, 200 em leitura e atualização, 204 em remoção sem corpo.
+- **409** para conflito de estado: `SeatUnavailableException` (`message` e `seat_ids`) quando um assento já está ocupado ou disputado, e `ConflictException` (só `message`) quando a operação não cabe no estado atual (ex.: confirmar uma reserva vencida ou cancelada).
+- Quem não está autenticado recebe **401**, nunca um redirecionamento (a API não tem tela de login), mesmo num `GET` sem `Accept: application/json`.
+- O **webhook de pagamento** não usa o login do cliente: autentica pelo middleware `AuthenticatePaymentWebhook` (token do `.env` ou login de admin) e roda **antes** do route model binding. Ele aparece na documentação com esquema de segurança próprio (`webhookToken`).
+- Recursos de outro cliente (reservas e ingressos) respondem **404**, para não vazar que existem.
 
 ## Documentação interativa (OpenAPI)
 
 - A documentação é gerada pelo **Scramble** a partir do código, sem anotações manuais pesadas. Tela com "Try it" em `/docs/api` (ex.: `http://localhost:8000/docs/api`) e especificação em `/docs/api.json`. Para testar rotas protegidas, faça login em `POST /api/v1/auth/login` e cole o token no campo Authentication (Bearer).
-- A segurança é automática: rotas com middleware `auth:*` aparecem protegidas por Bearer e as demais ficam abertas.
+- A segurança é automática: rotas com middleware `auth:*` aparecem protegidas por Bearer e as demais ficam abertas. A exceção é o webhook de pagamento, marcado com o esquema `webhookToken` em `AppServiceProvider::registerApiDocs()`.
 - Toda rota nova **nasce documentada**. O Scramble já lê as rotas, os FormRequests e os Resources, então escreva:
   - no controller, um docblock em português com **resumo** na primeira linha, uma **descrição** das regras que importam (permissão, bloqueios, efeitos) e, quando a resposta não for um Resource simples, `@response array{...}`;
   - nos FormRequests, um comentário `/** ... */` sobre cada regra que precise de explicação (limites, formato, unicidade), com `@example` quando ajudar;
@@ -71,6 +75,10 @@ tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
 - **Análise estática:** `make stan` (Larastan, nível 6) deve ficar limpo. Scopes de Eloquent recebem `@param Builder<Model> $query`, e atributos com cast de data são declarados em `@property` na classe do model.
 
 - **Regra de negócio fica no service, não no banco.** Relações entre campos (ex.: a venda abre antes do início do evento) são validadas em um service (`ValidateEventDatesService`) e respondem 422. O banco garante só integridade estrutural: chaves estrangeiras, `unique` e `NOT NULL`. Não crie `CHECK` para regra de negócio.
+- **Concorrência e locks (InnoDB, REPEATABLE READ):** trave linhas **pela chave primária**, sempre em **ordem crescente de id**. Para remover ou atualizar, ache os ids com uma leitura comum e apague/atualize **pela chave primária**: um `DELETE`/`UPDATE`/`SELECT ... FOR UPDATE` filtrando por coluna indexada (sobretudo por chave que pode não existir) trava intervalos (gap locks) e pode formar deadlock ou bloquear reservas novas. Quando a condição pode mudar entre a busca e a escrita, reavalie-a na própria escrita (`whereIn('reservation_id', subconsulta)`). Antes de "otimizar" uma dessas consultas, leia os comentários do `StoreReservationService`.
+- **Esperas de lock curtas:** `DB_LOCK_WAIT_TIMEOUT` (padrão 1 s) é definida na conexão (`config/database.php`). Transações disputadas usam `DB::transaction($fn, attempts: 3)` e traduzem deadlock e espera esgotada em 409.
+- **Exceções de resposta:** `BusinessRuleException` (422, `message`), `ConflictException` (409, `message`) e `SeatUnavailableException` (409, `message` e `seat_ids`).
+- **Rotinas agendadas** ficam em `app/Console/Commands` (finas) chamando um service; a agenda está em `routes/console.php`. Devem ser **idempotentes** e não podem ser parte da correção do que o cliente vê (a disponibilidade é decidida pela data).
 - Models usam `$fillable`/atributos do Laravel e relacionamentos tipados. Evite lógica de negócio em models.
 - Regras de domínio que falham lançam exceções em `app/Exceptions`, tratadas para resposta HTTP adequada.
 - Código formatado com Pint (`make pint`).
@@ -109,9 +117,26 @@ tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
 - O catálogo é visível a todo cliente logado (todos os eventos, **sem filtro de data por padrão**; filtros de listagem são opcionais). O organizador só gerencia os próprios eventos.
 - `sales_status`: `upcoming` (a venda ainda não abriu), `open` ou `closed` (o evento já começou). **Depois que a venda abre, o evento e o mapa travam**: só nome, descrição e local mudam, e o evento, os setores e os assentos não podem ser criados nem removidos (422).
 - O mapa é gerado em lote por setor (fileiras A, B, ..., Z, AA..., assentos de 1 a N, até 100 x 100). O preço é **por setor**, em **centavos** (inteiro).
-- A tabela `seats` ainda **não tem coluna de estado**: o mecanismo que impede reservar o mesmo assento duas vezes é decisão da spec `reserva-e-checkout`.
+- A tabela `seats` **não tem coluna de estado**: a situação do assento (`available`, `reserved`, `sold`) vem das reservas, com uma única definição em `Seat::statusExpression()` (scope `withStatus()`). Veja a seção "Reserva, compra e ingresso".
 - Um organizador não pode ser removido enquanto tiver evento em aberto (`starts_at` no futuro).
-- O ingresso e a cópia do CPF só são mantidos **até a data do evento**. A rota para "usar o ingresso" na entrada não é requisito e fica por último.
+- Os ingressos e a cópia do CPF só são mantidos **até a data do evento** (rotina diária os apaga; a reserva confirmada fica). A rota para "usar o ingresso" na entrada não é requisito e fica por último.
+
+## Reserva, compra e ingresso (spec `reserva-e-checkout`)
+
+- **Reserva** (`POST /events/{event}/reservations`): cliente ou admin, com **CPF** (sem CPF, 422 pedindo o cadastro), venda aberta (`sales_open_at` <= agora < `starts_at`), um ou mais assentos, **tudo ou nada**, **sem limite de assentos** por reserva (regra de produto não definida; sugestão para o ADR). Dura `reservations.ttl_minutes`; cada reserva grava o próprio `expires_at`.
+- **Estado deduzido das datas**, sem coluna `status`: `confirmed` (`confirmed_at`), `cancelled` (`cancelled_at`), `expired` (sem confirmação e `expires_at` no passado), `pending`. Não existe coluna "expirada".
+- **Disponibilidade decidida pela data, na hora da consulta**: reserva vencida libera o assento no instante em que `expires_at` passa, mesmo antes de qualquer limpeza. **Nenhuma rotina participa da correção.** Toda consulta de disponibilidade usa `Seat::withStatus()`/`statusExpression()`; nunca escreva outra versão.
+- **Um item por assento** (`reservation_items`, `UNIQUE(seat_id)`). Reserva abandonada/vencida perde os itens e **mantém o cabeçalho** (`reservations`), usado para contagem e relatórios.
+- **Confirmação** é o webhook de pagamento simulado (`POST /webhooks/reservations/{reservation}/confirm`): token `PAYMENT_WEBHOOK_TOKEN` no cabeçalho `Authorization: Bearer` (ou o login de um admin). **Idempotente**; 409 se a reserva venceu ou foi cancelada. Gera **um ingresso por assento** na mesma transação. Em produção o webhook seria assinado (HMAC).
+- **Ingresso**: código aleatório de 128 bits (é tudo o que o **QR em SVG** contém, sem dado pessoal), preço copiado e **cópia própria do CPF** (criptografada + `cpf_hash`), que o mantém válido mesmo se o cliente for removido. `UNIQUE(reservation_id, seat_id)` impede ingresso duplicado. O CPF só aparece mascarado.
+- **Cancelamento** (`POST /reservations/{reservation}/cancel`): só compra confirmada, reserva inteira; apaga ingressos e itens (os assentos voltam na hora) e grava `cancelled_at`. O cliente cancela até `starts_at` menos `reservations.cancellation_deadline_days` dias (múltiplos de 24 h; padrão 0); o admin, a qualquer momento.
+- **Remoção de cliente**: encerra só as reservas **pendentes** (apaga os itens e vence o prazo). **Compra confirmada nunca é tocada**: o assento continua vendido e o ingresso continua válido.
+- **Indicadores** (reservas, confirmadas, canceladas, expiradas) do evento e do cliente: `GET /events/{event}/stats` (dono e admin) e `GET /customers/{customer}/stats` (o próprio e admin). **Só a rotina `reservations:reconcile` os escreve**, recalculando pelas datas, então têm atraso de até o intervalo dela (`reservations.reconcile_every_minutes`, padrão 5 min). Reservar, confirmar e cancelar não mexem neles.
+- **Rotinas agendadas**: `reservations:reconcile` (apaga itens vencidos e recalcula indicadores; uma execução por vez) e `tickets:purge-past-events` (diária, 03:00).
+
+### Como o mesmo assento nunca é vendido duas vezes
+
+Três camadas em `StoreReservationService`: (1) lock `FOR UPDATE` das linhas de `seats` pedidas, **em ordem de id**; (2) com o lock, remove o item vencido e confere o que sobrou com **leitura comum** (a leitura travante por chave inexistente trava o gap do índice único e causa deadlock; medido); (3) `UNIQUE(seat_id)` como rede final. Deadlock, espera de lock esgotada (`DB_LOCK_WAIT_TIMEOUT`, padrão 1 s) e violação do `UNIQUE` respondem **409**, nunca 500. A confirmação trava a linha da reserva e confere o prazo **depois** do lock; quem libera um item vencido reavalia a condição no próprio `DELETE`, então nunca apaga o assento de uma compra confirmada.
 
 === .ai/projeto rules ===
 
@@ -151,6 +176,10 @@ O pool do PHP-FPM da API fica em `.docker/app/php-fpm.conf` (30 processos, no lu
 - Os testes rodam em **MySQL real**, no banco `atlas_testing` (criado automaticamente), configurado no `phpunit.xml`. Não use SQLite em memória: ele não reproduz locks e concorrência, que são o ponto central do teste técnico.
 - Estrutura: `tests/Feature/Api/V1/<Contexto>/` com um arquivo por operação (`StoreEventTest`, `IndexEventTest`...). Cubra sucesso, validação (422), não autenticado (401), sem permissão (403) e acesso ao recurso de outro dono.
 - Cobertura obrigatória nas fases 1 a 3: fluxos de cadastro e listagem, reserva sem duplicidade, expiração da reserva, confirmação com geração única de ingresso, notificação com retry e idempotência, cancelamento.
+- **Concorrência:** os testes de feature rodam dentro de uma transação, então não reproduzem processos paralelos. Eles simulam as corridas com `DB::beforeExecuting(...)` (um intruso grava entre duas consultas) e simulam deadlock e espera de lock esgotada lançando a mensagem do MySQL. A disputa em paralelo de verdade é verificada no teste de carga.
+- **Mutações:** depois de uma regra de concorrência ou de dinheiro, quebre-a de propósito (script Python com `assert old in arquivo` e `try/finally` para restaurar; o `sed` do macOS não serve) e confirme que algum teste falha. Um mutante que passa revela um teste que não testa. Já aconteceu com a janela de vencimento (coberta sem querer pela folga da marca d'água) e com compras confirmadas de prazo vencido.
+- Para o tempo, use `$this->travelTo()`/`travel()`. Ao testar a conciliação, lembre da folga de 1 minuto da marca d'água.
+- Cuidado com os cabeçalhos do teste: `actingWithToken()` deixa o `Authorization` nas chamadas seguintes do mesmo teste. Para testar "anônimo" depois de um usuário, chame `flushHeaders()` ou faça a chamada anônima primeiro.
 - Chamadas HTTP ao provedor são simuladas nos testes unitários e de feature (`Http::fake`). A integração real é validada pelo ambiente Docker.
 - O teste de carga (50+ requisições concorrentes disputando 10 assentos) é um script à parte, com evidência no README.
 

@@ -46,6 +46,10 @@ tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
 - **Análise estática:** `make stan` (Larastan, nível 6) deve ficar limpo. Scopes de Eloquent recebem `@param Builder<Model> $query`, e atributos com cast de data são declarados em `@property` na classe do model.
 
 - **Regra de negócio fica no service, não no banco.** Relações entre campos (ex.: a venda abre antes do início do evento) são validadas em um service (`ValidateEventDatesService`) e respondem 422. O banco garante só integridade estrutural: chaves estrangeiras, `unique` e `NOT NULL`. Não crie `CHECK` para regra de negócio.
+- **Concorrência e locks (InnoDB, REPEATABLE READ):** trave linhas **pela chave primária**, sempre em **ordem crescente de id**. Para remover ou atualizar, ache os ids com uma leitura comum e apague/atualize **pela chave primária**: um `DELETE`/`UPDATE`/`SELECT ... FOR UPDATE` filtrando por coluna indexada (sobretudo por chave que pode não existir) trava intervalos (gap locks) e pode formar deadlock ou bloquear reservas novas. Quando a condição pode mudar entre a busca e a escrita, reavalie-a na própria escrita (`whereIn('reservation_id', subconsulta)`). Antes de "otimizar" uma dessas consultas, leia os comentários do `StoreReservationService`.
+- **Esperas de lock curtas:** `DB_LOCK_WAIT_TIMEOUT` (padrão 1 s) é definida na conexão (`config/database.php`). Transações disputadas usam `DB::transaction($fn, attempts: 3)` e traduzem deadlock e espera esgotada em 409.
+- **Exceções de resposta:** `BusinessRuleException` (422, `message`), `ConflictException` (409, `message`) e `SeatUnavailableException` (409, `message` e `seat_ids`).
+- **Rotinas agendadas** ficam em `app/Console/Commands` (finas) chamando um service; a agenda está em `routes/console.php`. Devem ser **idempotentes** e não podem ser parte da correção do que o cliente vê (a disponibilidade é decidida pela data).
 - Models usam `$fillable`/atributos do Laravel e relacionamentos tipados. Evite lógica de negócio em models.
 - Regras de domínio que falham lançam exceções em `app/Exceptions`, tratadas para resposta HTTP adequada.
 - Código formatado com Pint (`make pint`).

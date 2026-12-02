@@ -18,3 +18,6 @@ Schedule::command('reservations:reconcile')
 
 // Retenção (LGPD): apaga os ingressos de eventos passados, uma vez por dia.
 Schedule::command('tickets:purge-past-events')->dailyAt('03:00')->withoutOverlapping()->onOneServer();
+
+// Varredura das notificações: redespacha o envio de quem ficou pendente e atrasado (despacho perdido). Uma por vez.
+Schedule::command('notifications:dispatch-pending')->everyMinute()->withoutOverlapping(5)->onOneServer();

@@ -51,6 +51,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Varredura
+    |--------------------------------------------------------------------------
+    |
+    | A rotina `notifications:dispatch-pending` (a cada minuto) redespacha o job de quem continua pendente e atrasado
+    | mais que isto, em segundos: despacho que se perdeu (fila fora do ar, Redis reiniciado, worker que morreu).
+    |
+    */
+
+    'sweep_grace_seconds' => (int) env('NOTIFICATION_SWEEP_GRACE_SECONDS', 120),
+
+    /*
+    |--------------------------------------------------------------------------
     | Fila
     |--------------------------------------------------------------------------
     |

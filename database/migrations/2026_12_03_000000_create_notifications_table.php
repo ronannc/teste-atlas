@@ -21,6 +21,9 @@ return new class extends Migration
             // Só conta chamadas feitas ao provedor (esperar o circuito aberto não gasta tentativa).
             $table->unsignedSmallInteger('attempts')->default(0);
             $table->dateTime('next_attempt_at')->nullable();
+            // Último despacho do job (confirmação, nova tentativa, varredura ou reenvio). A varredura só redespacha
+            // o que continua pendente depois de um tempo, para uma fila atrasada não ser inundada de duplicatas.
+            $table->dateTime('dispatched_at')->nullable();
             // Reivindicação do job: dois jobs da mesma notificação nunca chamam o provedor ao mesmo tempo.
             $table->dateTime('locked_until')->nullable();
             $table->string('last_error', 255)->nullable();

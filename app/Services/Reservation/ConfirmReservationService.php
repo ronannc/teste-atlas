@@ -4,12 +4,12 @@ namespace App\Services\Reservation;
 
 use App\Exceptions\BusinessRuleException;
 use App\Exceptions\ConflictException;
-use App\Jobs\SendNotificationJob;
 use App\Models\Notification;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\Notification\NotificationDispatcher;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -17,6 +17,8 @@ use Throwable;
 
 class ConfirmReservationService
 {
+    public function __construct(private readonly NotificationDispatcher $dispatcher) {}
+
     /**
      * Confirma a reserva (pagamento simulado) e emite um ingresso por assento, na mesma transação.
      *
@@ -107,7 +109,7 @@ class ConfirmReservationService
     private function dispatch(Notification $notification): void
     {
         try {
-            SendNotificationJob::dispatch($notification->getKey());
+            $this->dispatcher->dispatch($notification);
         } catch (Throwable $e) {
             Log::warning('Não foi possível despachar a notificação; a varredura vai retomá-la', [
                 'notification' => $notification->uuid,

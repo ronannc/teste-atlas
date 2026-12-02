@@ -2,7 +2,6 @@
 
 namespace App\Services\Notification;
 
-use App\Jobs\SendNotificationJob;
 use App\Models\Notification;
 use App\Models\Ticket;
 use App\Models\User;
@@ -18,7 +17,10 @@ class SendNotificationService
     /** Folga sobre o tempo limite da chamada para a reivindicação da notificação não vencer no meio dela. */
     private const CLAIM_MARGIN_SECONDS = 30;
 
-    public function __construct(private readonly NotificationCircuitBreaker $breaker) {}
+    public function __construct(
+        private readonly NotificationCircuitBreaker $breaker,
+        private readonly NotificationDispatcher $dispatcher,
+    ) {}
 
     /**
      * Tenta enviar uma notificação ao provedor e grava o resultado.
@@ -154,7 +156,7 @@ class SendNotificationService
     {
         $notification->forceFill([...$changes, 'next_attempt_at' => Carbon::now()->addSeconds($seconds), 'locked_until' => null])->save();
 
-        SendNotificationJob::dispatch($notification->getKey())->delay($seconds);
+        $this->dispatcher->dispatch($notification, $seconds);
     }
 
     /**

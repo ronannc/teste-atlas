@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
  * @property string $status
  * @property int $attempts
  * @property Carbon|null $next_attempt_at
+ * @property Carbon|null $dispatched_at
  * @property Carbon|null $locked_until
  * @property string|null $last_error
  * @property Carbon|null $sent_at
@@ -46,6 +47,7 @@ class Notification extends Model
     {
         return [
             'next_attempt_at' => 'datetime',
+            'dispatched_at' => 'datetime',
             'locked_until' => 'datetime',
             'sent_at' => 'datetime',
             'failed_at' => 'datetime',

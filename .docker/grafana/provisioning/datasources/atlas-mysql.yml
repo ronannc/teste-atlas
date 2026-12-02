@@ -1,0 +1,20 @@
+apiVersion: 1
+
+# Fonte de dados do Grafana: o MySQL da aplicação, com um usuário SOMENTE LEITURA que só enxerga as tabelas
+# `notifications` e `reservations` (ver .docker/grafana/grant-readonly.sh). As datas do banco são UTC.
+datasources:
+  - name: Atlas MySQL
+    uid: atlas-mysql
+    type: mysql
+    access: proxy
+    url: mysql:3306
+    user: $__env{GRAFANA_DB_USER}
+    isDefault: true
+    editable: false
+    jsonData:
+      database: $__env{DB_DATABASE}
+      maxOpenConns: 5
+      maxIdleConns: 2
+      connMaxLifetime: 14400
+    secureJsonData:
+      password: $__env{GRAFANA_DB_PASSWORD}

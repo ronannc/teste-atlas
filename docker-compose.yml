@@ -134,6 +134,63 @@ services:
     ports:
       - "${DOCKER_MAILPIT_PORT:-8025}:8025"
 
+  # Cria/atualiza o usuário MySQL SOMENTE LEITURA do Grafana (SELECT só em notifications e reservations).
+  # Roda uma vez a cada `up`, depois das migrations, e termina. É idempotente.
+  grafana-db:
+    image: mysql:8.4
+    restart: "no"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      DB_DATABASE: ${DB_DATABASE:-atlas}
+      GRAFANA_DB_USER: ${GRAFANA_DB_USER:-grafana_ro}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-grafana_ro_secret}
+    volumes:
+      - ./.docker/grafana/grant-readonly.sh:/grant-readonly.sh:ro
+    entrypoint: ["sh", "/grant-readonly.sh"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully
+
+  # Observabilidade (dev): dashboards e alertas sobre a tabela `notifications`, tudo provisionado como código em
+  # .docker/grafana. Sem acesso anônimo. Os alertas saem por e-mail para o Mailpit.
+  grafana:
+    image: grafana/grafana-oss:11.6.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: mailpit:1025
+      GF_SMTP_FROM_ADDRESS: grafana@atlas.test
+      GF_SMTP_FROM_NAME: Atlas Grafana
+      DB_DATABASE: ${DB_DATABASE:-atlas}
+      GRAFANA_DB_USER: ${GRAFANA_DB_USER:-grafana_ro}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-grafana_ro_secret}
+    ports:
+      - "${DOCKER_GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./.docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./.docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      grafana-db:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
 volumes:
   mysql-data:
   redis-data:
+  grafana-data:

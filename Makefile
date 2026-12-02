@@ -124,3 +124,14 @@ provider-artisan: ## Executa artisan no provedor: make provider-artisan c="about
 .PHONY: provider-shell
 provider-shell: ## Shell no container do provedor
 	$(PROVIDER) sh
+
+##@ Observabilidade
+
+.PHONY: grafana
+grafana: ## Mostra o endereço do Grafana (dashboard de notificações) e o usuário de desenvolvimento
+	@echo "Grafana: http://localhost:$$(grep -E '^DOCKER_GRAFANA_PORT=' .docker/.env | cut -d= -f2)"
+	@echo "Usuário e senha de desenvolvimento: veja GRAFANA_ADMIN_USER e GRAFANA_ADMIN_PASSWORD em .docker/.env"
+
+.PHONY: grafana-db
+grafana-db: ## Recria o usuário MySQL somente leitura do Grafana (roda sozinho a cada `make up`)
+	$(DC) up grafana-db

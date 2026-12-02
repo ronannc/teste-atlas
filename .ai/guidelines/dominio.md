@@ -50,3 +50,21 @@
 ### Como o mesmo assento nunca é vendido duas vezes
 
 Três camadas em `StoreReservationService`: (1) lock `FOR UPDATE` das linhas de `seats` pedidas, **em ordem de id**; (2) com o lock, remove o item vencido e confere o que sobrou com **leitura comum** (a leitura travante por chave inexistente trava o gap do índice único e causa deadlock; medido); (3) `UNIQUE(seat_id)` como rede final. Deadlock, espera de lock esgotada (`DB_LOCK_WAIT_TIMEOUT`, padrão 1 s) e violação do `UNIQUE` respondem **409**, nunca 500. A confirmação trava a linha da reserva e confere o prazo **depois** do lock; quem libera um item vencido reavalia a condição no próprio `DELETE`, então nunca apaga o assento de uma compra confirmada.
+
+## Notificação ao comprador (spec `notificacoes`)
+
+- **Outbox:** a confirmação grava a linha de `notifications` na **mesma transação** que emite os ingressos (`UNIQUE(reservation_id, type)`: no máximo uma por compra). Depois do commit, `NotificationDispatcher` despacha o job `SendNotificationJob` (fila `notifications`). **Um e-mail por reserva**, com todos os ingressos. Só confirmação notifica; cancelamento não.
+- **A compra nunca depende do provedor.** O envio é job separado; os erros do provedor não viram exceção do job, são gravados na tabela (`status`, `attempts`, `next_attempt_at`, `last_error`, `last_error_at`).
+- **Estados:** `pending`, `sent` (só com 2xx), `failed` e `skipped`. O job reivindica a linha com `UPDATE` atômico por chave primária (`locked_until`): só um envio por vez por notificação.
+- **Retry:** tempo limite de 3 s; tempo limite, conexão, 5xx e 429 repetem com espera crescente (`NOTIFICATION_BACKOFF_SECONDS`), até `NOTIFICATION_MAX_ATTEMPTS`; outro 4xx vira `failed` na hora. Reenvio manual: `notifications:retry-failed`.
+- **Circuit breaker** (`NotificationCircuitBreaker`, estado no Redis): abre na hora com 503 + `Retry-After`, ou com 5 falhas seguidas. Aberto, ninguém chama o provedor e as notificações esperam **sem gastar tentativa** (`last_error` com o prefixo `Notification::CIRCUIT_OPEN`); uma única chamada de sondagem por vez decide se fecha. Uma queda longa nunca joga notificação em `failed`.
+- **At-least-once:** pode duplicar o e-mail (o provedor duplica e o tempo limite pode ocorrer depois do envio), mas toda cópia traz os **mesmos códigos de ingresso**. `Idempotency-Key` = uuid da notificação.
+- **Varredura** (`notifications:dispatch-pending`, a cada minuto) redespacha pendentes sem job.
+- **Observabilidade:** Grafana provisionado como código em `.docker/grafana` (dashboard `Notificações` e 3 alertas), lendo o MySQL com o usuário **somente leitura** `grafana_ro` (só `notifications` e `reservations`). Não há painel administrativo na API: o projeto não tem front.
+
+## Relatório de vendas (spec `relatorio-de-vendas`)
+
+- `GET /events/{event}/sales-report` (dono e admin, Gate `viewSalesReport`). Venda = reserva **confirmada e não cancelada**, no dia da confirmação (UTC); a compra cancelada aparece à parte, no dia do cancelamento. Fonte: reservas e itens, **não** os ingressos (a retenção os apaga depois do evento).
+- O relatório **lê o resumo** `event_sales_daily` e `event_sector_sales_daily`, que **só a conciliação escreve** (`RecountEventSalesService`, só nos dias alterados, apaga e regrava na mesma transação). Atraso de até o intervalo da conciliação (`calculated_at`). Não agregue reservas e itens na requisição: com 200 mil ingressos levava 5 a 7 s.
+- `sales:rebuild [--event=ID]` reconstrói a história inteira (dados anteriores ao relatório ou reparo). `make seed-sales` cria o evento de ~200 mil ingressos (fora do `DatabaseSeeder`).
+

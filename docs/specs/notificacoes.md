@@ -1,6 +1,6 @@
 # Spec: Notificações ao comprador
 
-Status: **aprovada**. Envio, outbox, retry, circuit breaker, varredura e reenvio por comando: **implementados**. Observabilidade (Grafana): em implementação.
+Status: **aprovada**. Envio, outbox, retry, circuit breaker, varredura e reenvio por comando: **implementados**. Observabilidade (Grafana): dashboard e alertas **implementados e provados** com o provedor fora do ar (prova real no README).
 
 ## 1. Objetivo
 
@@ -132,23 +132,23 @@ Para reproduzir a Fase 4: `make provider-down` liga o modo fora do ar (503 com `
 
 ## 8. Observabilidade (Grafana)
 
-Para perceber que a comunicação com o provedor está com problema, o projeto usa o **Grafana**, lendo a tabela `notifications` por um **usuário MySQL somente leitura** que só enxerga `notifications` e `reservations` (a tabela `notifications` não tem e-mail nem CPF; `users` fica de fora). Container, fonte de dados, dashboard e alertas ficam **como código** em `.docker/grafana/provisioning/`.
+Para perceber que a comunicação com o provedor está com problema, o projeto usa o **Grafana**, lendo a tabela `notifications` por um **usuário MySQL somente leitura** que só enxerga `notifications` e `reservations` (a tabela `notifications` não tem e-mail nem CPF; `users` fica de fora). Container, fonte de dados, dashboard e alertas ficam **como código** em `.docker/grafana/` (provisioning e dashboards); o dashboard não é editável pela tela. Um serviço `grafana-db` cria o usuário somente leitura a cada `up`, depois das migrations.
 
 **Dashboard "Notificações":**
 
 - **Provedor** (painel principal): **FORA DO AR** se há notificação com `last_error` começando em `circuito aberto` e `last_error_at` nos últimos 3 min; **DEGRADADO** se há erros isolados recentes; senão **OK**.
-- Pendentes, `failed`, `skipped` e a **idade da pendente mais antiga**.
+- Pendentes, enviadas, `failed`, `skipped`, a **idade da pendente mais antiga** (desde a criação) e o **atraso da pendente vencida** (há quanto tempo a mais atrasada passou do horário de envio; cresce se o worker ou a fila pararem).
 - Criadas, enviadas e `failed` por minuto.
 - Tempo até a entrega (média e máximo): revela uma queda que já passou.
 - Erros por tipo ao longo do tempo (tempo limite, conexão, HTTP 5xx, circuito aberto).
-- Tabela das que falharam ou estão atrasadas, sem destinatário.
+- Notificações por estado (rosca) e a tabela das que falharam ou estão atrasadas, sem destinatário.
 
 **Alertas** (provisionados; aviso por e-mail para o Mailpit):
 
 | Alerta | Condição |
 |---|---|
 | Provedor fora do ar | `circuito aberto` por mais de 1 min |
-| Notificação atrasada | pendente mais antiga com mais de 10 min |
+| Notificação atrasada | pendente que passou mais de 10 min do horário de envio (worker ou fila parados) |
 | Notificação com falha | qualquer `failed` nos últimos 15 min |
 
 ## 9. Casos de teste esperados (Pest, MySQL, `Http::fake`)
@@ -165,7 +165,7 @@ Para perceber que a comunicação com o provedor está com problema, o projeto u
 - **Removido ou cancelado:** vira `skipped` e não chama o provedor.
 - **Reenvio:** volta `failed` a `pending` com tentativas zeradas e despacha; recusa o que não está `failed`; com a fila fora, fica `pending`; o comando reenvia todas ou uma com `--id`.
 - **Provedor:** aceita a lista `data.tickets`, renderiza todos no e-mail e rejeita `ticket_issued` sem ingressos.
-- **Grafana (manual, na prova real):** cada consulta do dashboard responde pela API do Grafana; com `make provider-down` e algumas compras, o painel vira FORA DO AR e o alerta dispara; com `make provider-up`, volta a OK e as notificações são enviadas.
+- **Grafana (manual, na prova real; feita e aprovada):** cada consulta do dashboard responde pela API do Grafana; com `make provider-down` e algumas compras, o painel vira FORA DO AR e o alerta dispara; com `make provider-up`, volta a OK e as notificações são enviadas.
 
 ## 10. Limitações conhecidas
 

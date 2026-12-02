@@ -78,6 +78,7 @@ tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
 - **Concorrência e locks (InnoDB, REPEATABLE READ):** trave linhas **pela chave primária**, sempre em **ordem crescente de id**. Para remover ou atualizar, ache os ids com uma leitura comum e apague/atualize **pela chave primária**: um `DELETE`/`UPDATE`/`SELECT ... FOR UPDATE` filtrando por coluna indexada (sobretudo por chave que pode não existir) trava intervalos (gap locks) e pode formar deadlock ou bloquear reservas novas. Quando a condição pode mudar entre a busca e a escrita, reavalie-a na própria escrita (`whereIn('reservation_id', subconsulta)`). Antes de "otimizar" uma dessas consultas, leia os comentários do `StoreReservationService`.
 - **Esperas de lock curtas:** `DB_LOCK_WAIT_TIMEOUT` (padrão 1 s) é definida na conexão (`config/database.php`). Transações disputadas usam `DB::transaction($fn, attempts: 3)` e traduzem deadlock e espera esgotada em 409.
 - **Exceções de resposta:** `BusinessRuleException` (422, `message`), `ConflictException` (409, `message`) e `SeatUnavailableException` (409, `message` e `seat_ids`).
+- **Notificações:** o envio é job (`app/Jobs`), o estado do provedor é um circuit breaker no Redis e toda mudança passa por `app/Services/Notification`. Não chame o provedor dentro da transação da compra.
 - **Rotinas agendadas** ficam em `app/Console/Commands` (finas) chamando um service; a agenda está em `routes/console.php`. Devem ser **idempotentes** e não podem ser parte da correção do que o cliente vê (a disponibilidade é decidida pela data).
 - Models usam `$fillable`/atributos do Laravel e relacionamentos tipados. Evite lógica de negócio em models.
 - Regras de domínio que falham lançam exceções em `app/Exceptions`, tratadas para resposta HTTP adequada.
@@ -138,6 +139,23 @@ tests/Feature/Api/V1/<Contexto>/  um arquivo por operação
 
 Três camadas em `StoreReservationService`: (1) lock `FOR UPDATE` das linhas de `seats` pedidas, **em ordem de id**; (2) com o lock, remove o item vencido e confere o que sobrou com **leitura comum** (a leitura travante por chave inexistente trava o gap do índice único e causa deadlock; medido); (3) `UNIQUE(seat_id)` como rede final. Deadlock, espera de lock esgotada (`DB_LOCK_WAIT_TIMEOUT`, padrão 1 s) e violação do `UNIQUE` respondem **409**, nunca 500. A confirmação trava a linha da reserva e confere o prazo **depois** do lock; quem libera um item vencido reavalia a condição no próprio `DELETE`, então nunca apaga o assento de uma compra confirmada.
 
+## Notificação ao comprador (spec `notificacoes`)
+
+- **Outbox:** a confirmação grava a linha de `notifications` na **mesma transação** que emite os ingressos (`UNIQUE(reservation_id, type)`: no máximo uma por compra). Depois do commit, `NotificationDispatcher` despacha o job `SendNotificationJob` (fila `notifications`). **Um e-mail por reserva**, com todos os ingressos. Só confirmação notifica; cancelamento não.
+- **A compra nunca depende do provedor.** O envio é job separado; os erros do provedor não viram exceção do job, são gravados na tabela (`status`, `attempts`, `next_attempt_at`, `last_error`, `last_error_at`).
+- **Estados:** `pending`, `sent` (só com 2xx), `failed` e `skipped`. O job reivindica a linha com `UPDATE` atômico por chave primária (`locked_until`): só um envio por vez por notificação.
+- **Retry:** tempo limite de 3 s; tempo limite, conexão, 5xx e 429 repetem com espera crescente (`NOTIFICATION_BACKOFF_SECONDS`), até `NOTIFICATION_MAX_ATTEMPTS`; outro 4xx vira `failed` na hora. Reenvio manual: `notifications:retry-failed`.
+- **Circuit breaker** (`NotificationCircuitBreaker`, estado no Redis): abre na hora com 503 + `Retry-After`, ou com 5 falhas seguidas. Aberto, ninguém chama o provedor e as notificações esperam **sem gastar tentativa** (`last_error` com o prefixo `Notification::CIRCUIT_OPEN`); uma única chamada de sondagem por vez decide se fecha. Uma queda longa nunca joga notificação em `failed`.
+- **At-least-once:** pode duplicar o e-mail (o provedor duplica e o tempo limite pode ocorrer depois do envio), mas toda cópia traz os **mesmos códigos de ingresso**. `Idempotency-Key` = uuid da notificação.
+- **Varredura** (`notifications:dispatch-pending`, a cada minuto) redespacha pendentes sem job.
+- **Observabilidade:** Grafana provisionado como código em `.docker/grafana` (dashboard `Notificações` e 3 alertas), lendo o MySQL com o usuário **somente leitura** `grafana_ro` (só `notifications` e `reservations`). Não há painel administrativo na API: o projeto não tem front.
+
+## Relatório de vendas (spec `relatorio-de-vendas`)
+
+- `GET /events/{event}/sales-report` (dono e admin, Gate `viewSalesReport`). Venda = reserva **confirmada e não cancelada**, no dia da confirmação (UTC); a compra cancelada aparece à parte, no dia do cancelamento. Fonte: reservas e itens, **não** os ingressos (a retenção os apaga depois do evento).
+- O relatório **lê o resumo** `event_sales_daily` e `event_sector_sales_daily`, que **só a conciliação escreve** (`RecountEventSalesService`, só nos dias alterados, apaga e regrava na mesma transação). Atraso de até o intervalo da conciliação (`calculated_at`). Não agregue reservas e itens na requisição: com 200 mil ingressos levava 5 a 7 s.
+- `sales:rebuild [--event=ID]` reconstrói a história inteira (dados anteriores ao relatório ou reparo). `make seed-sales` cria o evento de ~200 mil ingressos (fora do `DatabaseSeeder`).
+
 === .ai/projeto rules ===
 
 # Projeto: API de venda de ingressos com assentos numerados
@@ -168,6 +186,8 @@ O pool do PHP-FPM da API fica em `.docker/app/php-fpm.conf` (30 processos, no lu
 
 `provider/` é um **segundo projeto Laravel**, o provedor de notificação simulado. É um projeto seco: sem Boost e sem configuração de IA própria (valem as da raiz). Só responde na rede interna, em `http://provider:8080` (`NOTIFICATION_PROVIDER_URL`). Seu modo "fora do ar" é o maintenance mode do Laravel (`make provider-down` e `make provider-up`, resposta 503 com `Retry-After`), e a rota `/up` continua 200 em manutenção. Comandos nele usam `make provider-artisan c="..."`.
 
+`mailpit` recebe o SMTP do provedor (interface em `http://localhost:8025`). `grafana` (`http://localhost:3001`, `make grafana`) mostra o dashboard e os alertas das notificações; o usuário somente leitura do MySQL é recriado a cada `make up` pelo serviço `grafana-db`. Entregáveis do enunciado: `README.md`, `DECISIONS.md` e o ADR em `docs/adr/` (fonte `.md` e `.pdf`). Esses arquivos são do usuário: não os reescreva sem pedido.
+
 === .ai/testes rules ===
 
 # Testes
@@ -182,6 +202,8 @@ O pool do PHP-FPM da API fica em `.docker/app/php-fpm.conf` (30 processos, no lu
 - Cuidado com os cabeçalhos do teste: `actingWithToken()` deixa o `Authorization` nas chamadas seguintes do mesmo teste. Para testar "anônimo" depois de um usuário, chame `flushHeaders()` ou faça a chamada anônima primeiro.
 - Chamadas HTTP ao provedor são simuladas nos testes unitários e de feature (`Http::fake`). A integração real é validada pelo ambiente Docker.
 - O teste de carga (50+ requisições concorrentes disputando 10 assentos) é um script à parte, com evidência no README.
+- **Teste de carga:** `make artisan c="load:reserve-seats"` (opções `--buyers`, `--seats`, `--seats-per-order`, `--keep`) dispara as reservas em paralelo pela rede interna e confere o banco contra as respostas. Os testes do comando estão em `tests/Feature/Console/LoadReserveSeatsTest.php`. Ao mexer na reserva, rode o comando antes de dar por concluído.
+- Os testes de feature têm `Queue::fake()` e `Http::preventStrayRequests()` globais (`tests/Pest.php`): quem chama o provedor precisa de `Http::fake()` (use `Http::sequence()` para respostas diferentes; chamadas repetidas ao mesmo stub devolvem a primeira).
 
 === foundation rules ===
 

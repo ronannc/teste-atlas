@@ -10,3 +10,5 @@
 - Cuidado com os cabeçalhos do teste: `actingWithToken()` deixa o `Authorization` nas chamadas seguintes do mesmo teste. Para testar "anônimo" depois de um usuário, chame `flushHeaders()` ou faça a chamada anônima primeiro.
 - Chamadas HTTP ao provedor são simuladas nos testes unitários e de feature (`Http::fake`). A integração real é validada pelo ambiente Docker.
 - O teste de carga (50+ requisições concorrentes disputando 10 assentos) é um script à parte, com evidência no README.
+- **Teste de carga:** `make artisan c="load:reserve-seats"` (opções `--buyers`, `--seats`, `--seats-per-order`, `--keep`) dispara as reservas em paralelo pela rede interna e confere o banco contra as respostas. Os testes do comando estão em `tests/Feature/Console/LoadReserveSeatsTest.php`. Ao mexer na reserva, rode o comando antes de dar por concluído.
+- Os testes de feature têm `Queue::fake()` e `Http::preventStrayRequests()` globais (`tests/Pest.php`): quem chama o provedor precisa de `Http::fake()` (use `Http::sequence()` para respostas diferentes; chamadas repetidas ao mesmo stub devolvem a primeira).

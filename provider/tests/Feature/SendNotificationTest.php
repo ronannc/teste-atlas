@@ -31,7 +31,9 @@ class SendNotificationTest extends TestCase
                 'event_name' => 'Show do Atlas',
                 'venue' => 'Teatro Central',
                 'starts_at' => '2027-01-10T20:00:00Z',
-                'ticket_code' => 'TCK-123',
+                'tickets' => [
+                    ['code' => 'TCK-123', 'label' => 'A-1', 'sector_name' => 'Pista'],
+                ],
             ],
         ], $overrides);
     }
@@ -60,13 +62,33 @@ class SendNotificationTest extends TestCase
 
         Mail::assertSent(TicketIssuedMail::class, 1);
         Mail::assertSent(TicketIssuedMail::class, fn ($mail) => $mail->hasTo('ana@example.com')
-            && $mail->data['ticket_code'] === 'TCK-123');
+            && $mail->data['tickets'][0]['code'] === 'TCK-123');
+    }
+
+    public function test_envia_um_unico_email_com_todos_os_ingressos_da_compra(): void
+    {
+        $payload = $this->ticketPayload();
+        $payload['data']['tickets'] = [
+            ['code' => 'TCK-1', 'label' => 'A-1', 'sector_name' => 'Pista'],
+            ['code' => 'TCK-2', 'label' => 'A-2', 'sector_name' => 'Pista'],
+            ['code' => 'TCK-3'],
+        ];
+
+        $this->postJson('/api/notifications', $payload)->assertOk()->assertJson(['copies' => 1]);
+
+        Mail::assertSent(TicketIssuedMail::class, 1);
+        Mail::assertSent(TicketIssuedMail::class, function ($mail) {
+            $html = $mail->render();
+
+            return count($mail->data['tickets']) === 3
+                && str_contains($html, 'TCK-1') && str_contains($html, 'TCK-2') && str_contains($html, 'TCK-3');
+        });
     }
 
     public function test_envia_o_email_de_compra_cancelada_sem_exigir_codigo_de_ingresso(): void
     {
         $payload = $this->ticketPayload(['type' => 'purchase_cancelled']);
-        unset($payload['data']['ticket_code']);
+        unset($payload['data']['tickets']);
 
         $this->postJson('/api/notifications', $payload)->assertOk();
 
@@ -82,7 +104,7 @@ class SendNotificationTest extends TestCase
             'e-mail inválido' => [['to' => 'nao-e-email'], 'to'],
             'tipo desconhecido' => [['type' => 'promocao'], 'type'],
             'sem nome do evento' => [['data' => ['event_name' => '']], 'data.event_name'],
-            'ingresso sem código' => [['data' => ['ticket_code' => '']], 'data.ticket_code'],
+            'ingresso sem código' => [['data' => ['tickets' => [['code' => '']]]], 'data.tickets.0.code'],
         ];
     }
 
@@ -95,6 +117,19 @@ class SendNotificationTest extends TestCase
         $this->postJson('/api/notifications', $this->ticketPayload($overrides))
             ->assertUnprocessable()
             ->assertJsonValidationErrors($field);
+
+        Mail::assertNothingSent();
+    }
+
+    public function test_ingresso_emitido_exige_a_lista_de_ingressos(): void
+    {
+        $semLista = $this->ticketPayload();
+        unset($semLista['data']['tickets']);
+        $listaVazia = $this->ticketPayload();
+        $listaVazia['data']['tickets'] = [];
+
+        $this->postJson('/api/notifications', $semLista)->assertUnprocessable()->assertJsonValidationErrors('data.tickets');
+        $this->postJson('/api/notifications', $listaVazia)->assertUnprocessable()->assertJsonValidationErrors('data.tickets');
 
         Mail::assertNothingSent();
     }

@@ -9,7 +9,7 @@ use Illuminate\Mail\Mailables\Envelope;
 class TicketIssuedMail extends Mailable
 {
     /**
-     * @param  array{event_name: string, venue?: ?string, starts_at?: ?string, ticket_code: string}  $data
+     * @param  array{event_name: string, venue?: ?string, starts_at?: ?string, tickets: list<array{code: string, label?: ?string, sector_name?: ?string}>}  $data
      */
     public function __construct(public array $data) {}
 

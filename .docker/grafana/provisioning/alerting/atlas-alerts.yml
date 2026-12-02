@@ -1,0 +1,172 @@
+apiVersion: 1
+
+# Alertas das notificações, como código. Cada regra consulta a tabela `notifications` (usuário somente leitura),
+# reduz o resultado a um número e dispara quando ele passa do limite. O aviso sai por e-mail para o Mailpit
+# (http://localhost:8025), que está na stack de desenvolvimento.
+
+contactPoints:
+  - orgId: 1
+    name: Atlas (e-mail no Mailpit)
+    receivers:
+      - uid: atlas-email
+        type: email
+        settings:
+          addresses: alertas@atlas.test
+          singleEmail: true
+
+policies:
+  - orgId: 1
+    receiver: Atlas (e-mail no Mailpit)
+    group_by: ["alertname"]
+    group_wait: 10s
+    group_interval: 1m
+    repeat_interval: 30m
+
+groups:
+  - orgId: 1
+    name: notificacoes
+    folder: Atlas
+    interval: 1m
+    rules:
+      # 1. Provedor fora do ar: há notificação pendente cuja última falha abriu (ou manteve aberto) o circuito.
+      #    O job renova `last_error_at` a cada espera do circuito, então enquanto a queda durar o número fica acima de 0.
+      - uid: atlas-provider-down
+        title: Provedor de notificação fora do ar
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: O circuito do provedor de notificação está aberto há mais de 1 minuto.
+          description: >-
+            Há notificações pendentes esperando o circuito reabrir. As compras não são afetadas. Abra o dashboard
+            Notificações no Grafana. Para reproduzir ou encerrar o cenário: make provider-down / make provider-up.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: atlas-mysql
+            model:
+              refId: A
+              datasource: { type: mysql, uid: atlas-mysql }
+              editorMode: code
+              format: time_series
+              rawQuery: true
+              rawSql: >-
+                SELECT UTC_TIMESTAMP() AS time, COUNT(*) AS value FROM notifications
+                WHERE status = 'pending' AND last_error LIKE 'circuito aberto%'
+                AND last_error_at >= UTC_TIMESTAMP() - INTERVAL 3 MINUTE
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings: { mode: dropNN }
+              datasource: { type: __expr__, uid: __expr__ }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+              datasource: { type: __expr__, uid: __expr__ }
+
+      # 2. Notificação atrasada: passou do horário de envio e nada a despachou (worker ou fila parados).
+      #    Com o circuito aberto a notificação espera no FUTURO (next_attempt_at), então isto não dispara numa queda.
+      - uid: atlas-notification-overdue
+        title: Notificação atrasada
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: Há notificação pendente com mais de 10 minutos de atraso.
+          description: >-
+            Uma notificação passou mais de 10 minutos do horário em que devia ser enviada. A varredura redespacha
+            depois de 2 minutos, então o worker ou a fila provavelmente estão parados. Veja make logs s=worker.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: atlas-mysql
+            model:
+              refId: A
+              datasource: { type: mysql, uid: atlas-mysql }
+              editorMode: code
+              format: time_series
+              rawQuery: true
+              rawSql: >-
+                SELECT UTC_TIMESTAMP() AS time,
+                COALESCE(MAX(TIMESTAMPDIFF(SECOND, next_attempt_at, UTC_TIMESTAMP())), 0) AS value
+                FROM notifications WHERE status = 'pending' AND next_attempt_at <= UTC_TIMESTAMP()
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings: { mode: dropNN }
+              datasource: { type: __expr__, uid: __expr__ }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [600] }
+              datasource: { type: __expr__, uid: __expr__ }
+
+      # 3. Notificação com falha: esgotou as tentativas ou foi recusada pelo provedor. O comprador ainda tem os
+      #    ingressos (GET /tickets), mas não recebeu o e-mail. Reenvie com: php artisan notifications:retry-failed
+      - uid: atlas-notification-failed
+        title: Notificação com falha
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: Alguma notificação virou failed nos últimos 15 minutos.
+          description: >-
+            O comprador mantém os ingressos, mas não recebeu o e-mail. Veja a tabela do dashboard Notificações e reenvie
+            com php artisan notifications:retry-failed.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: atlas-mysql
+            model:
+              refId: A
+              datasource: { type: mysql, uid: atlas-mysql }
+              editorMode: code
+              format: time_series
+              rawQuery: true
+              rawSql: >-
+                SELECT UTC_TIMESTAMP() AS time, COUNT(*) AS value FROM notifications
+                WHERE status = 'failed' AND failed_at >= UTC_TIMESTAMP() - INTERVAL 15 MINUTE
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings: { mode: dropNN }
+              datasource: { type: __expr__, uid: __expr__ }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+              datasource: { type: __expr__, uid: __expr__ }

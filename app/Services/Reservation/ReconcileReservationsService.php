@@ -7,12 +7,16 @@ use App\Models\EventStats;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\StatsReconciliation;
+use App\Services\Event\RecountEventSalesService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class ReconcileReservationsService
 {
     private const CHUNK = 1000;
+
+    public function __construct(private readonly RecountEventSalesService $recountSales) {}
 
     /** Folga na marca d'água: cobre transações que gravaram a reserva um pouco antes e confirmaram um pouco depois. */
     private const MARGIN_SECONDS = 60;
@@ -30,6 +34,8 @@ class ReconcileReservationsService
      *    desde a última execução concluída. Recalcula pelas datas, em vez de somar: é idempotente e se corrige
      *    sozinha se uma execução falhar no meio. Uma reserva que apenas VENCEU não muda nenhuma linha, então
      *    também entram os eventos e clientes de reservas cujo `expires_at` caiu na janela desde a última execução.
+     * 3. Recalcula o resumo de vendas (relatório do evento) só nos DIAS que mudaram: do dia da confirmação ao do
+     *    cancelamento das reservas alteradas desde a última execução.
      *
      * Só UMA execução por vez (lock no cache): é a única escritora dos indicadores, o que evita a linha quente
      * de contador na hora da disputa e qualquer corrida entre conciliações.
@@ -69,6 +75,7 @@ class ReconcileReservationsService
 
         $this->recountEvents($eventIds, $now);
         $this->recountCustomers($userIds, $now);
+        $this->recountSales($since);
 
         $run->forceFill(['finished_at' => Carbon::now()])->save();
         StatsReconciliation::query()->where('started_at', '<', $now->copy()->subDays(self::KEEP_RUNS_DAYS))->delete();
@@ -130,6 +137,25 @@ class ReconcileReservationsService
             });
 
         return [array_keys($eventIds), array_keys($userIds)];
+    }
+
+    /**
+     * Para cada evento com reserva confirmada alterada desde a última execução, recalcula o resumo de vendas do
+     * primeiro ao último dia afetado (o dia da confirmação e, se houve cancelamento, o dia dele). Na primeira
+     * execução, a história inteira.
+     */
+    private function recountSales(?Carbon $since): void
+    {
+        $ranges = DB::table('reservations')
+            ->whereNotNull('confirmed_at')
+            ->when($since !== null, fn ($query) => $query->where('updated_at', '>=', $since))
+            ->groupBy('event_id')
+            ->selectRaw('event_id, MIN(DATE(LEAST(confirmed_at, COALESCE(cancelled_at, confirmed_at)))) as first_day, MAX(DATE(GREATEST(confirmed_at, COALESCE(cancelled_at, confirmed_at)))) as last_day')
+            ->get();
+
+        foreach ($ranges as $range) {
+            $this->recountSales->execute((int) $range->event_id, $range->first_day, $range->last_day);
+        }
     }
 
     /**

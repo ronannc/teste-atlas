@@ -19,6 +19,7 @@ PROVIDER := $(DC) exec provider
 c ?=
 s ?=
 f ?=
+n ?=
 
 .PHONY: help
 help: ## Lista os comandos disponíveis
@@ -84,6 +85,10 @@ fresh: ## Recria o banco do zero e popula (apaga os dados)
 .PHONY: seed
 seed: ## Roda os seeders
 	$(APP) php artisan db:seed --force
+
+.PHONY: seed-sales
+seed-sales: ## Popula ~200 mil ingressos para o relatório de vendas (n=quantidade)
+	$(APP) env $(if $(n),SALES_SEED_TICKETS=$(n),) php artisan db:seed --class=SalesReportSeeder --force
 
 .PHONY: test
 test: ## Roda a suíte de testes (f=filtro opcional)

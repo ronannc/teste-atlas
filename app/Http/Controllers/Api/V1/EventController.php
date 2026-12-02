@@ -4,13 +4,16 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Event\IndexEventRequest;
+use App\Http\Requests\Api\V1\Event\SalesReportEventRequest;
 use App\Http\Requests\Api\V1\Event\StoreEventRequest;
 use App\Http\Requests\Api\V1\Event\UpdateEventRequest;
 use App\Http\Resources\Api\V1\EventResource;
+use App\Http\Resources\Api\V1\SalesReportResource;
 use App\Http\Resources\Api\V1\StatsResource;
 use App\Models\Event;
 use App\Models\EventStats;
 use App\Services\Event\DestroyEventService;
+use App\Services\Event\EventSalesReportService;
 use App\Services\Event\IndexEventService;
 use App\Services\Event\StoreEventService;
 use App\Services\Event\UpdateEventService;
@@ -101,5 +104,18 @@ class EventController extends Controller
         Gate::authorize('viewStats', $event);
 
         return StatsResource::make(EventStats::query()->find($event->getKey()) ?? new EventStats);
+    }
+
+    /**
+     * Relatório de vendas do evento
+     *
+     * Só o organizador dono e o admin. Mostra o que foi **vendido** (reservas confirmadas e não canceladas):
+     * totais, uma linha por setor e a série por dia (UTC). Pendentes, vencidas e canceladas não contam como venda;
+     * as canceladas aparecem à parte no resumo. Lê o resumo que a conciliação mantém (a mesma de `/stats`), então responde em milissegundos mesmo com centenas de milhares de ingressos e tem um atraso de até alguns minutos (`calculated_at`).
+     * Os filtros `from` e `to` (dias, no máximo 366 de intervalo) limitam as vendas pela data da confirmação.
+     */
+    public function salesReport(SalesReportEventRequest $request, Event $event, EventSalesReportService $service): SalesReportResource
+    {
+        return SalesReportResource::make($service->execute($event, $request->validated('from'), $request->validated('to')));
     }
 }

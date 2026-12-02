@@ -44,6 +44,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             ->scopeBindings()->name('events.sectors.update');
 
         Route::get('events/{event}/stats', [EventController::class, 'stats'])->name('events.stats');
+        Route::get('events/{event}/sales-report', [EventController::class, 'salesReport'])->name('events.sales-report');
         Route::get('events/{event}/seats', [SeatController::class, 'index'])->name('events.seats.index');
 
         Route::post('events/{event}/reservations', [ReservationController::class, 'store'])->name('events.reservations.store');

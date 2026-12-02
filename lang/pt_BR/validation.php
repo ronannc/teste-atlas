@@ -200,6 +200,8 @@ return [
         'description' => 'descrição',
         'venue' => 'local',
         'starts_at' => 'início do evento',
+        'from' => 'data inicial',
+        'to' => 'data final',
         'sales_open_at' => 'abertura da venda',
         'organizer_id' => 'organizador',
         'price_cents' => 'preço (em centavos)',

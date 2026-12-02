@@ -44,6 +44,12 @@ class EventPolicy
         return $this->manages($actor, $event);
     }
 
+    /** Relatório de vendas do evento: o dono e o admin. */
+    public function viewSalesReport(User $actor, Event $event): bool
+    {
+        return $this->manages($actor, $event);
+    }
+
     private function manages(User $actor, Event $event): bool
     {
         return $actor->can('events.manage-own') && $event->organizer_id === $actor->getKey();

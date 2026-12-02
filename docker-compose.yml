@@ -117,12 +117,22 @@ services:
     depends_on:
       init:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://127.0.0.1:8080/up >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  # Caixa de e-mail de desenvolvimento: recebe o SMTP do provedor (porta 1025,
+  # só na rede interna) e mostra os e-mails na interface web.
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "${DOCKER_MAILPIT_PORT:-8025}:8025"
 
 volumes:
   mysql-data:

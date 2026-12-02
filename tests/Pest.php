@@ -2,6 +2,8 @@
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /*
@@ -18,6 +20,13 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
+
+// Nenhum teste dispara job de verdade nem chama o provedor: a fila é falsa e qualquer HTTP sem `Http::fake()` falha.
+// Os testes de notificação chamam o serviço direto ou conferem o que foi despachado.
+pest()->beforeEach(function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+})->in('Feature');
 
 /*
 |--------------------------------------------------------------------------

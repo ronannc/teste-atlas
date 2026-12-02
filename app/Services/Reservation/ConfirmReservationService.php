@@ -4,12 +4,16 @@ namespace App\Services\Reservation;
 
 use App\Exceptions\BusinessRuleException;
 use App\Exceptions\ConflictException;
+use App\Jobs\SendNotificationJob;
+use App\Models\Notification;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class ConfirmReservationService
 {
@@ -18,6 +22,8 @@ class ConfirmReservationService
      *
      * É idempotente: confirmar de novo uma reserva já confirmada devolve o mesmo resultado e não cria
      * outros ingressos (além disso, `UNIQUE(reservation_id, seat_id)` impede o duplicado no banco).
+     *
+     * Cria também a notificação ao comprador (outbox, na mesma transação) e despacha o job de envio depois do commit.
      *
      * Contra a corrida com quem reserva um assento de reserva vencida: a linha da reserva é travada, o
      * prazo é conferido DEPOIS do lock e os itens são contados. Quem libera um item vencido reavalia a
@@ -28,7 +34,7 @@ class ConfirmReservationService
      */
     public function execute(Reservation $reservation): Reservation
     {
-        DB::transaction(function () use ($reservation): void {
+        $notification = DB::transaction(function () use ($reservation): ?Notification {
             $locked = Reservation::query()->whereKey($reservation->getKey())->lockForUpdate()->firstOrFail();
 
             if ($locked->cancelled_at !== null) {
@@ -36,7 +42,7 @@ class ConfirmReservationService
             }
 
             if ($locked->confirmed_at !== null) {
-                return;
+                return null;
             }
 
             // O instante é tomado depois do lock: quem esperou outra transação não confirma com um relógio velho.
@@ -78,8 +84,35 @@ class ConfirmReservationService
             })->all());
 
             $locked->forceFill(['confirmed_at' => $now])->save();
+
+            // Outbox: a notificação nasce na MESMA transação dos ingressos. Ou a compra confirmada e a notificação
+            // existem juntas, ou nenhuma existe. O envio é feito por um job, depois do commit.
+            $notification = Notification::newFor($locked);
+            $notification->save();
+
+            return $notification;
         });
 
+        if ($notification !== null) {
+            $this->dispatch($notification);
+        }
+
         return $reservation->refresh()->load('items.seat.sector', 'tickets.seat.sector');
+    }
+
+    /**
+     * Despacha o envio depois do commit. Se a fila estiver fora, a confirmação NÃO falha: a notificação continua
+     * `pending` na tabela e a varredura a despacha depois.
+     */
+    private function dispatch(Notification $notification): void
+    {
+        try {
+            SendNotificationJob::dispatch($notification->getKey());
+        } catch (Throwable $e) {
+            Log::warning('Não foi possível despachar a notificação; a varredura vai retomá-la', [
+                'notification' => $notification->uuid,
+                'exception' => $e::class,
+            ]);
+        }
     }
 }

@@ -82,8 +82,10 @@ class NotificationCircuitBreaker
     /**
      * @param  string  $error  tipo do erro, sem dado pessoal
      * @param  int|null  $retryAfter  segundos do cabeçalho `Retry-After` de um 503 (modo "fora do ar")
+     * @return bool `true` se esta falha abriu (ou reabriu) o circuito: é parte de uma queda do provedor, e não
+     *              uma falha isolada
      */
-    public function recordFailure(CircuitPermit $permit, string $error, ?int $retryAfter = null): void
+    public function recordFailure(CircuitPermit $permit, string $error, ?int $retryAfter = null): bool
     {
         Cache::put(self::LAST_ERROR, $error, now()->addDay());
         Cache::put(self::LAST_FAILURE, Carbon::now()->getTimestamp(), now()->addDay());
@@ -91,13 +93,19 @@ class NotificationCircuitBreaker
         $failures = Cache::increment(self::FAILURES);
         Cache::put(self::FAILURES, (int) $failures, now()->addDay());
 
+        $opened = true;
+
         if ($retryAfter !== null) {
             $this->open(max(1, min($retryAfter, (int) config('notifications.breaker.max_open_seconds'))));
         } elseif ($permit->probe || (int) $failures >= (int) config('notifications.breaker.threshold')) {
             $this->open((int) config('notifications.breaker.cooldown_seconds'));
+        } else {
+            $opened = false;
         }
 
         $this->releaseProbe($permit);
+
+        return $opened;
     }
 
     /**

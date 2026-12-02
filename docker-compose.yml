@@ -43,7 +43,7 @@ services:
   worker:
     <<: *app
     restart: unless-stopped
-    command: php artisan queue:work --tries=3 --sleep=1 --max-time=3600
+    command: php artisan queue:work --queue=notifications,default --tries=3 --sleep=1 --max-time=3600
     depends_on:
       init:
         condition: service_completed_successfully

@@ -29,6 +29,7 @@ class RetryNotificationService
                 'dispatched_at' => null,
                 'failed_at' => null,
                 'last_error' => null,
+                'last_error_at' => null,
                 'updated_at' => Carbon::now(),
             ]);
 

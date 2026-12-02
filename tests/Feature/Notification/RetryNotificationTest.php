@@ -22,6 +22,7 @@ it('sends a failed notification back to pending, with the attempts zeroed, and d
         ->and($retried->attempts)->toBe(0)
         ->and($retried->failed_at)->toBeNull()
         ->and($retried->last_error)->toBeNull()
+        ->and($retried->last_error_at)->toBeNull()
         ->and($retried->locked_until)->toBeNull()
         ->and($retried->next_attempt_at->equalTo(now()))->toBeTrue()
         ->and($retried->dispatched_at->equalTo(now()))->toBeTrue();

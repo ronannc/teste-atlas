@@ -185,11 +185,79 @@ it('opens the circuit on a 503 with Retry-After, does not spend an attempt and w
 
     expect($waiting->status)->toBe('pending')
         ->and($waiting->attempts)->toBe(0)
-        ->and($waiting->last_error)->toBe('provedor fora do ar')
+        ->and($waiting->last_error)->toBe('circuito aberto: provedor fora do ar')
+        ->and($waiting->last_error_at->equalTo(now()))->toBeTrue()
         ->and($waiting->next_attempt_at->equalTo(now()->addSeconds(30)))->toBeTrue()
         ->and(app(NotificationCircuitBreaker::class)->status()['state'])->toBe('open');
 
     Queue::assertPushed(SendNotificationJob::class, fn ($job) => $job->delay === 30);
+});
+
+it('keeps the last error as history after a later success, with the time it happened', function () {
+    $notification = purchaseWithNotification($this);
+    Http::fake([PROVIDER_URL => Http::sequence()->push([], 500)->push(['message' => 'ok', 'copies' => 1])]);
+    $failed = sendNotification($notification);
+    $errorTime = now();
+
+    $this->travel(11)->seconds();
+    $sent = sendNotification($failed);
+
+    expect($sent->status)->toBe('sent')
+        ->and($sent->last_error)->toBe('HTTP 500')
+        ->and($sent->last_error_at->equalTo($errorTime))->toBeTrue();
+});
+
+it('marks an isolated failure without the circuit prefix, and a failure that opens the circuit with it', function () {
+    $isolated = purchaseWithNotification($this);
+    fakeProvider(Http::response([], 500));
+    $result = sendNotification($isolated);
+
+    expect($result->last_error)->toBe('HTTP 500')->and($result->last_error)->not->toStartWith(Notification::CIRCUIT_OPEN);
+
+    $breaker = app(NotificationCircuitBreaker::class);
+    $breaker->recordFailure($breaker->attempt(), 'fora do ar', retryAfter: 60);
+    $this->travel(61)->seconds();
+    $second = purchaseWithNotification($this, [2], User::factory()->customer()->withCpf('111.444.777-35')->create());
+    $result = sendNotification($second);
+
+    expect($result->last_error)->toBe('circuito aberto: HTTP 500')->and($result->attempts)->toBe(0);
+});
+
+it('refreshes last_error_at on every wait for the open circuit and keeps the original reason', function () {
+    $notification = purchaseWithNotification($this);
+    fakeProvider(Http::response([], 503, ['Retry-After' => '300']));
+    $first = sendNotification($notification);
+    $firstTime = $first->last_error_at;
+
+    $this->travel(31)->seconds();
+    $first->forceFill(['next_attempt_at' => now()])->save();
+    $waiting = sendNotification($first);
+
+    Http::assertSentCount(1);
+    expect($waiting->last_error)->toBe('circuito aberto: provedor fora do ar')
+        ->and($waiting->last_error_at->gt($firstTime))->toBeTrue()
+        ->and($waiting->attempts)->toBe(0);
+});
+
+it('labels a wait for the open circuit even when the notification had no earlier error', function () {
+    $notification = purchaseWithNotification($this);
+    $breaker = app(NotificationCircuitBreaker::class);
+    $breaker->recordFailure($breaker->attempt(), 'fora do ar', retryAfter: 60);
+    Http::fake();
+
+    $waiting = sendNotification($notification);
+
+    expect($waiting->last_error)->toBe('circuito aberto')->and($waiting->last_error_at)->not->toBeNull();
+});
+
+it('does not treat a skipped notification as a provider error', function () {
+    $notification = purchaseWithNotification($this);
+    $this->customer->delete();
+    Http::fake();
+
+    $skipped = sendNotification($notification);
+
+    expect($skipped->status)->toBe('skipped')->and($skipped->last_error)->toBe('destinatário removido')->and($skipped->last_error_at)->toBeNull();
 });
 
 it('does not call the provider while the circuit is open, and does not spend an attempt', function () {

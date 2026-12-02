@@ -26,7 +26,10 @@ return new class extends Migration
             $table->dateTime('dispatched_at')->nullable();
             // Reivindicação do job: dois jobs da mesma notificação nunca chamam o provedor ao mesmo tempo.
             $table->dateTime('locked_until')->nullable();
+            // Último erro do provedor, guardado como HISTÓRICO (não é apagado no sucesso) para o Grafana mostrar uma
+            // queda que já passou. Uma falha que abre ou mantém aberto o circuito vem com o prefixo `circuito aberto`.
             $table->string('last_error', 255)->nullable();
+            $table->dateTime('last_error_at')->nullable();
             $table->dateTime('sent_at')->nullable();
             $table->dateTime('failed_at')->nullable();
             $table->timestamps();

@@ -96,7 +96,8 @@ class SendNotificationService
 
         if ($response->successful()) {
             $this->breaker->recordSuccess($permit);
-            $this->finish($notification, Notification::SENT, ['attempts' => $notification->attempts + 1, 'last_error' => null]);
+            // `last_error` e `last_error_at` ficam: são o histórico do último problema, mesmo depois do sucesso.
+            $this->finish($notification, Notification::SENT, ['attempts' => $notification->attempts + 1]);
             Log::info('Notificação enviada', ['notification' => $notification->uuid, 'attempts' => $notification->attempts]);
 
             return;
@@ -108,6 +109,7 @@ class SendNotificationService
             $this->finish($notification, Notification::FAILED, [
                 'attempts' => $notification->attempts + 1,
                 'last_error' => "recusada pelo provedor (HTTP {$status})",
+                'last_error_at' => Carbon::now(),
             ]);
             Log::warning('Notificação recusada pelo provedor', ['notification' => $notification->uuid, 'status' => $status]);
 
@@ -128,9 +130,14 @@ class SendNotificationService
 
         // Uma queda do provedor não gasta tentativa: a notificação espera o circuito e tenta de novo.
         $attempts = $notification->attempts + ($partOfOutage ? 0 : 1);
+        $record = [
+            'attempts' => $attempts,
+            'last_error' => $partOfOutage ? Notification::CIRCUIT_OPEN.": {$error}" : $error,
+            'last_error_at' => Carbon::now(),
+        ];
 
         if ($attempts >= (int) config('notifications.max_attempts')) {
-            $this->finish($notification, Notification::FAILED, ['attempts' => $attempts, 'last_error' => $error]);
+            $this->finish($notification, Notification::FAILED, $record);
             Log::warning('Notificação esgotou as tentativas', ['notification' => $notification->uuid, 'attempts' => $attempts, 'error' => $error]);
 
             return;
@@ -138,15 +145,23 @@ class SendNotificationService
 
         $wait = $partOfOutage ? $this->breaker->secondsUntilRetry() : $this->backoff($attempts);
 
-        $this->reschedule($notification, $wait, ['attempts' => $attempts, 'last_error' => $error]);
+        $this->reschedule($notification, $wait, $record);
         Log::warning('Falha ao enviar notificação', ['notification' => $notification->uuid, 'attempts' => $attempts, 'error' => $error, 'circuit_open' => $partOfOutage]);
     }
 
     /** Circuito aberto: não chama o provedor e espera, sem gastar tentativa. */
     private function waitForCircuit(Notification $notification): void
     {
+        // Cada espera renova `last_error_at` (o "batimento" da queda no Grafana), mantendo o motivo original.
+        $reason = str_starts_with((string) $notification->last_error, Notification::CIRCUIT_OPEN)
+            ? $notification->last_error
+            : Notification::CIRCUIT_OPEN;
+
         // Um pouco de variação evita que milhares de jobs voltem no mesmo segundo quando o circuito reabre.
-        $this->reschedule($notification, $this->breaker->secondsUntilRetry() + random_int(0, 3), []);
+        $this->reschedule($notification, $this->breaker->secondsUntilRetry() + random_int(0, 3), [
+            'last_error' => $reason,
+            'last_error_at' => Carbon::now(),
+        ]);
     }
 
     /**

@@ -38,7 +38,7 @@ class NotificationFactory extends Factory
     public function failed(): static
     {
         return $this->state(fn () => [
-            'status' => Notification::FAILED, 'attempts' => 6, 'failed_at' => now(), 'next_attempt_at' => null, 'last_error' => 'timeout',
+            'status' => Notification::FAILED, 'attempts' => 6, 'failed_at' => now(), 'next_attempt_at' => null, 'last_error' => 'timeout', 'last_error_at' => now(),
         ]);
     }
 

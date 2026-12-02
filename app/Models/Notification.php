@@ -23,6 +23,7 @@ use Illuminate\Support\Str;
  * @property Carbon|null $dispatched_at
  * @property Carbon|null $locked_until
  * @property string|null $last_error
+ * @property Carbon|null $last_error_at
  * @property Carbon|null $sent_at
  * @property Carbon|null $failed_at
  */
@@ -43,12 +44,19 @@ class Notification extends Model
 
     public const STATUSES = [self::PENDING, self::SENT, self::FAILED, self::SKIPPED];
 
+    /**
+     * Prefixo do `last_error` quando a falha faz parte de uma queda do provedor (o circuito abriu ou continua aberto).
+     * O Grafana usa este prefixo para separar "provedor fora do ar" de uma falha isolada.
+     */
+    public const CIRCUIT_OPEN = 'circuito aberto';
+
     protected function casts(): array
     {
         return [
             'next_attempt_at' => 'datetime',
             'dispatched_at' => 'datetime',
             'locked_until' => 'datetime',
+            'last_error_at' => 'datetime',
             'sent_at' => 'datetime',
             'failed_at' => 'datetime',
         ];

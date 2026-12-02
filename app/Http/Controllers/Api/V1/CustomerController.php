@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Customer\DestroyCustomerRequest;
 use App\Http\Requests\Api\V1\Customer\IndexCustomerRequest;
 use App\Http\Requests\Api\V1\Customer\UpdateCustomerRequest;
+use App\Http\Resources\Api\V1\StatsResource;
 use App\Http\Resources\Api\V1\UserResource;
+use App\Models\CustomerStats;
 use App\Models\User;
 use App\Services\Customer\DestroyCustomerService;
 use App\Services\Customer\IndexCustomerService;
@@ -71,5 +73,19 @@ class CustomerController extends Controller
         $service->execute($customer);
 
         return response()->noContent();
+    }
+
+    /**
+     * Indicadores de reservas do cliente
+     *
+     * O próprio cliente e o admin. Traz as reservas criadas, confirmadas, canceladas e expiradas, mais as em
+     * andamento. Os números são calculados pela rotina de conciliação (a cada poucos minutos), então têm um pequeno
+     * atraso: `updated_at` informa quando foram calculados (`null` se ainda não houve cálculo).
+     */
+    public function stats(User $customer): StatsResource
+    {
+        Gate::authorize('customers.view', $customer);
+
+        return StatsResource::make(CustomerStats::query()->find($customer->getKey()) ?? new CustomerStats);
     }
 }

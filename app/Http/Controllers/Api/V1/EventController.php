@@ -7,7 +7,9 @@ use App\Http\Requests\Api\V1\Event\IndexEventRequest;
 use App\Http\Requests\Api\V1\Event\StoreEventRequest;
 use App\Http\Requests\Api\V1\Event\UpdateEventRequest;
 use App\Http\Resources\Api\V1\EventResource;
+use App\Http\Resources\Api\V1\StatsResource;
 use App\Models\Event;
+use App\Models\EventStats;
 use App\Services\Event\DestroyEventService;
 use App\Services\Event\IndexEventService;
 use App\Services\Event\StoreEventService;
@@ -85,5 +87,19 @@ class EventController extends Controller
         $service->execute($event);
 
         return response()->noContent();
+    }
+
+    /**
+     * Indicadores de reservas do evento
+     *
+     * O dono do evento e o admin. Traz as reservas criadas, confirmadas, canceladas e expiradas, mais as em andamento.
+     * Os números são calculados pela rotina de conciliação (a cada poucos minutos), então têm um pequeno atraso:
+     * `updated_at` informa quando foram calculados (`null` se ainda não houve cálculo).
+     */
+    public function stats(Event $event): StatsResource
+    {
+        Gate::authorize('viewStats', $event);
+
+        return StatsResource::make(EventStats::query()->find($event->getKey()) ?? new EventStats);
     }
 }

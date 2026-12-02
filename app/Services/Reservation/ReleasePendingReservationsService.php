@@ -22,6 +22,11 @@ class ReleasePendingReservationsService
      */
     public function execute(User $buyer): void
     {
+        // Três consultas em `reservations`, de propósito: (1) candidatas, leitura comum; (2) trava por chave primária,
+        // reconferindo a condição; (3) atualização. NÃO funda a 1 na 2 (`WHERE user_id = ? ... FOR UPDATE`): o
+        // varrimento do índice (user_id, created_at) travaria também o intervalo (gap) depois da última reserva do
+        // cliente, e isso pode formar deadlock com uma reserva nova que esteja liberando um item vencido. Roda uma vez
+        // por remoção de cliente, fora do caminho quente, então a consulta a mais custa quase nada.
         DB::transaction(function () use ($buyer): void {
             $now = Carbon::now();
 

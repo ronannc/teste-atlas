@@ -38,6 +38,12 @@ class EventPolicy
         return $this->manages($actor, $event);
     }
 
+    /** Indicadores de reservas do evento: o dono e o admin. */
+    public function viewStats(User $actor, Event $event): bool
+    {
+        return $this->manages($actor, $event);
+    }
+
     private function manages(User $actor, Event $event): bool
     {
         return $actor->can('events.manage-own') && $event->organizer_id === $actor->getKey();

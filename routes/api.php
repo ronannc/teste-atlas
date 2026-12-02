@@ -43,6 +43,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::patch('events/{event}/sectors/{sector}', [SectorController::class, 'update'])
             ->scopeBindings()->name('events.sectors.update');
 
+        Route::get('events/{event}/stats', [EventController::class, 'stats'])->name('events.stats');
         Route::get('events/{event}/seats', [SeatController::class, 'index'])->name('events.seats.index');
 
         Route::post('events/{event}/reservations', [ReservationController::class, 'store'])->name('events.reservations.store');
@@ -57,5 +58,6 @@ Route::prefix('v1')->name('v1.')->group(function () {
         // Sem `store`: o cliente se autocadastra em POST /auth/register.
         Route::apiResource('customers', CustomerController::class)->except(['store', 'update']);
         Route::patch('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
+        Route::get('customers/{customer}/stats', [CustomerController::class, 'stats'])->name('customers.stats');
     });
 });

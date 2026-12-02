@@ -28,6 +28,12 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'payments' => [
+        // Token do webhook de confirmação de pagamento (simulado). Em produção seria gerado e guardado em
+        // banco, ou trocado por assinatura HMAC do corpo.
+        'webhook_token' => env('PAYMENT_WEBHOOK_TOKEN'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -8,6 +8,7 @@ use App\Http\Requests\Api\V1\Reservation\StoreReservationRequest;
 use App\Http\Resources\Api\V1\ReservationResource;
 use App\Models\Event;
 use App\Models\Reservation;
+use App\Services\Reservation\CancelReservationService;
 use App\Services\Reservation\IndexReservationService;
 use App\Services\Reservation\StoreReservationService;
 use Illuminate\Http\JsonResponse;
@@ -54,5 +55,21 @@ class ReservationController extends Controller
         Gate::authorize('view', $reservation);
 
         return ReservationResource::make($reservation->load('items.seat.sector', 'tickets.seat.sector'));
+    }
+
+    /**
+     * Cancelar compra
+     *
+     * O dono da compra (dentro do prazo) e o admin (a qualquer momento). Só uma compra **confirmada** pode ser
+     * cancelada, e a reserva inteira é cancelada: os ingressos são invalidados (apagados) e os assentos voltam a
+     * ficar disponíveis na hora. O prazo do cliente é `starts_at` menos `RESERVATION_CANCELLATION_DEADLINE_DAYS`
+     * dias (padrão 0: até o início do evento); depois dele responde 422. Reserva pendente, expirada ou já
+     * cancelada também responde 422.
+     */
+    public function cancel(Reservation $reservation, CancelReservationService $service): ReservationResource
+    {
+        Gate::authorize('cancel', $reservation);
+
+        return ReservationResource::make($service->execute($reservation, request()->user()));
     }
 }

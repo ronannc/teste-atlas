@@ -48,6 +48,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('events/{event}/reservations', [ReservationController::class, 'store'])->name('events.reservations.store');
         Route::get('reservations', [ReservationController::class, 'index'])->name('reservations.index');
         Route::get('reservations/{reservation}', [ReservationController::class, 'show'])->name('reservations.show');
+        Route::post('reservations/{reservation}/cancel', [ReservationController::class, 'cancel'])->name('reservations.cancel');
 
         Route::get('tickets', [TicketController::class, 'index'])->name('tickets.index');
         Route::get('tickets/{ticket}', [TicketController::class, 'show'])->name('tickets.show');

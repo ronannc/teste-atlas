@@ -22,6 +22,12 @@ class ReservationPolicy
         return $actor->can('reservations.manage-own') && $reservation->user_id === $actor->getKey();
     }
 
+    /** Cancelar uma compra: o dono (dentro do prazo, checado no service) e o admin. */
+    public function cancel(User $actor, Reservation $reservation): bool
+    {
+        return $actor->can('reservations.manage-own') && $reservation->user_id === $actor->getKey();
+    }
+
     public function create(User $actor): bool
     {
         return $actor->can('reservations.manage-own');

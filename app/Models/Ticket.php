@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
  * @property int $event_id
  * @property int $seat_id
  * @property int $user_id
+ * @property int $price_cents
  * @property string $code
  * @property string|null $cpf
  * @property string|null $cpf_hash

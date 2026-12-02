@@ -53,6 +53,6 @@ class ReservationController extends Controller
     {
         Gate::authorize('view', $reservation);
 
-        return ReservationResource::make($reservation->load('items.seat.sector'));
+        return ReservationResource::make($reservation->load('items.seat.sector', 'tickets.seat.sector'));
     }
 }

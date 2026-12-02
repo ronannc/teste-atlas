@@ -24,6 +24,7 @@ class TicketFactory extends Factory
             'event_id' => Event::factory(),
             'seat_id' => Seat::factory(),
             'user_id' => User::factory(),
+            'price_cents' => 10000,
             'code' => Ticket::newCode(),
         ];
     }

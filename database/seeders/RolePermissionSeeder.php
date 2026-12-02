@@ -20,7 +20,7 @@ class RolePermissionSeeder extends Seeder
         // Organizador: cria eventos e vê, edita e remove só os próprios (a posse é checada na Policy).
         RoleName::Organizer->value => ['events.manage-own'],
         // Cliente: consulta o catálogo de eventos, setores e assentos, e reserva e gerencia as próprias compras.
-        RoleName::Customer->value => ['events.view-any', 'reservations.manage-own'],
+        RoleName::Customer->value => ['events.view-any', 'reservations.manage-own', 'tickets.manage-own'],
     ];
 
     /**

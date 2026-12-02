@@ -42,7 +42,7 @@ it('never attaches permissions to the admin: the role alone is enough', function
 
 it('gives each non-admin role only the permissions it needs', function () {
     expect(Role::findByName('organizer', 'web')->permissions->pluck('name')->all())->toBe(['events.manage-own'])
-        ->and(Role::findByName('customer', 'web')->permissions->pluck('name')->sort()->values()->all())->toBe(['events.view-any', 'reservations.manage-own'])
+        ->and(Role::findByName('customer', 'web')->permissions->pluck('name')->sort()->values()->all())->toBe(['events.view-any', 'reservations.manage-own', 'tickets.manage-own'])
         ->and(Role::findByName('admin', 'web')->permissions)->toBeEmpty();
 });
 

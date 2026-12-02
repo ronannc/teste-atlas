@@ -46,6 +46,8 @@ class ReservationResource extends JsonResource
                 'sector_name' => $item->seat->sector->name,
                 'price_cents' => $item->price_cents,
             ])->values()->all()),
+            /** Ingressos emitidos (um por assento). Só existem depois da confirmação. */
+            'tickets' => TicketResource::collection($this->whenLoaded('tickets')),
         ];
     }
 }

@@ -4,9 +4,16 @@ namespace App\Providers;
 
 use App\Enums\RoleName;
 use App\Models\Reservation;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Policies\CustomerPolicy;
 use App\Policies\OrganizerPolicy;
+use Dedoc\Scramble\Scramble;
+use Dedoc\Scramble\Support\Generator\OpenApi;
+use Dedoc\Scramble\Support\Generator\Operation;
+use Dedoc\Scramble\Support\Generator\SecurityRequirement;
+use Dedoc\Scramble\Support\Generator\SecurityScheme;
+use Dedoc\Scramble\Support\RouteInfo;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -33,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
         $this->registerPolicies();
         $this->registerRouteBindings();
         $this->registerRateLimiters();
+        $this->registerApiDocs();
     }
 
     /**
@@ -80,14 +88,40 @@ class AppServiceProvider extends ServiceProvider
             ->whereKey($value)
             ->firstOrFail());
 
-        // Cliente só enxerga as próprias reservas: a de outro responde 404 (não vaza que existe). O admin vê todas.
-        Route::bind('reservation', fn (string $value): Reservation => Reservation::query()
+        // Cliente só enxerga as próprias reservas e ingressos: o de outro responde 404 (não vaza que existe).
+        // O admin vê todos. Sem usuário resolvido (webhook, já autenticado pelo token), não restringe.
+        $ownedOrAll = fn (string $model) => fn (string $value) => $model::query()
             ->unless(
                 request()->user()?->hasRole(RoleName::Admin) ?? true,
                 fn ($query) => $query->where('user_id', request()->user()?->getKey()),
             )
             ->whereKey($value)
-            ->firstOrFail());
+            ->firstOrFail();
+
+        Route::bind('reservation', $ownedOrAll(Reservation::class));
+        Route::bind('ticket', $ownedOrAll(Ticket::class));
+    }
+
+    /**
+     * O webhook de pagamento não usa o login (Sanctum): documenta o esquema próprio dele (`webhookToken`), em
+     * vez de aparecer como rota aberta. O Scramble é dependência de desenvolvimento, então o código se protege.
+     */
+    private function registerApiDocs(): void
+    {
+        if (! class_exists(Scramble::class)) {
+            return;
+        }
+
+        Scramble::configure()
+            ->withDocumentTransformers(fn (OpenApi $openApi) => $openApi->components->addSecurityScheme(
+                'webhookToken',
+                SecurityScheme::http('bearer'),
+            ))
+            ->withOperationTransformers(function (Operation $operation, RouteInfo $routeInfo): void {
+                if (str_starts_with((string) $routeInfo->route->getName(), 'v1.webhooks.')) {
+                    $operation->security = [new SecurityRequirement(['webhookToken' => []])];
+                }
+            });
     }
 
     private function registerRateLimiters(): void

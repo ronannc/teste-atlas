@@ -5,9 +5,12 @@ use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\EventController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\OrganizerController;
+use App\Http\Controllers\Api\V1\PaymentWebhookController;
 use App\Http\Controllers\Api\V1\ReservationController;
 use App\Http\Controllers\Api\V1\SeatController;
 use App\Http\Controllers\Api\V1\SectorController;
+use App\Http\Controllers\Api\V1\TicketController;
+use App\Http\Middleware\AuthenticatePaymentWebhook;
 use Illuminate\Support\Facades\Route;
 
 // Prefixo final: /api/v1. As rotas entram por escopo (eventos, clientes, organizadores...).
@@ -20,6 +23,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('logout', [AuthController::class, 'logout'])
             ->middleware('auth:sanctum')->name('logout');
     });
+
+    // Webhook de pagamento (simulado): sem cliente logado, com token próprio (ou o login de um admin).
+    Route::post('webhooks/reservations/{reservation}/confirm', [PaymentWebhookController::class, 'confirm'])
+        ->middleware(AuthenticatePaymentWebhook::class)->name('webhooks.reservations.confirm');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('me', [MeController::class, 'show'])->name('me');
@@ -41,6 +48,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('events/{event}/reservations', [ReservationController::class, 'store'])->name('events.reservations.store');
         Route::get('reservations', [ReservationController::class, 'index'])->name('reservations.index');
         Route::get('reservations/{reservation}', [ReservationController::class, 'show'])->name('reservations.show');
+
+        Route::get('tickets', [TicketController::class, 'index'])->name('tickets.index');
+        Route::get('tickets/{ticket}', [TicketController::class, 'show'])->name('tickets.show');
+        Route::get('tickets/{ticket}/qr', [TicketController::class, 'qr'])->name('tickets.qr');
 
         // Sem `store`: o cliente se autocadastra em POST /auth/register.
         Route::apiResource('customers', CustomerController::class)->except(['store', 'update']);

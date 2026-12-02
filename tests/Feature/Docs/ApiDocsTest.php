@@ -56,3 +56,17 @@ it('hides the documentation outside the allowed environments', function () {
 
     $this->get('/docs/api')->assertForbidden();
 });
+
+it('documents the reservation, ticket and webhook endpoints, the webhook with its own token scheme', function () {
+    $spec = $this->getJson('/docs/api.json')->assertOk()->json();
+
+    expect($spec['paths'])->toHaveKeys([
+        '/v1/events/{event}/reservations', '/v1/reservations', '/v1/reservations/{reservation}',
+        '/v1/tickets', '/v1/tickets/{ticket}', '/v1/tickets/{ticket}/qr',
+        '/v1/webhooks/reservations/{reservation}/confirm',
+    ])
+        ->and($spec['paths']['/v1/events/{event}/reservations'])->toHaveKey('post')
+        ->and($spec['paths']['/v1/reservations']['get'])->not->toHaveKey('security')
+        ->and($spec['paths']['/v1/webhooks/reservations/{reservation}/confirm']['post']['security'])->toBe([['webhookToken' => []]])
+        ->and($spec['components']['securitySchemes'])->toHaveKey('webhookToken');
+});

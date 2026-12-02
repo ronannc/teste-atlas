@@ -100,7 +100,12 @@ class StoreReservationService
             ->pluck('reservation_items.id');
 
         if ($expiredItemIds->isNotEmpty()) {
-            ReservationItem::query()->whereKey($expiredItemIds->all())->delete();
+            // A condição é reavaliada pelo DELETE (leitura do dado atual): se uma confirmação acabar de ser
+            // gravada, o lock de linha da reserva faz esta espera e então NÃO apaga o item de uma compra confirmada.
+            ReservationItem::query()
+                ->whereKey($expiredItemIds->all())
+                ->whereIn('reservation_id', Reservation::query()->select('id')->whereNull('confirmed_at')->where('expires_at', '<=', $now))
+                ->delete();
         }
 
         $occupied = ReservationItem::query()->whereIn('seat_id', $ids)->pluck('seat_id')->map(fn ($id) => (int) $id)->all();

@@ -15,6 +15,8 @@ return new class extends Migration
             $table->foreignId('seat_id')->constrained();
             // Aponta para o cadastro mesmo depois de anonimizado (soft delete): o ingresso não depende dele.
             $table->foreignId('user_id')->constrained();
+            // Preço do assento no momento da emissão (copiado: o ingresso não depende do item da reserva).
+            $table->unsignedInteger('price_cents');
             // Código aleatório e único: é tudo o que o QR contém.
             $table->char('code', 32)->unique();
             // Cópia própria do CPF do comprador (LGPD: criptografado + hash), para conferência na entrada.

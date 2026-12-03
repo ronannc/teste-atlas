@@ -4,7 +4,7 @@
 
 A garantia final está no banco: `reservation_items` tem `UNIQUE(seat_id)`, então nunca existem duas reservas para o mesmo assento. Antes de chegar nele, o `StoreReservationService` tem mais duas camadas. A primeira é um lock `FOR UPDATE` nas linhas de `seats` pedidas, sempre em ordem crescente de id, para evitar deadlock entre pedidos que se cruzam. A segunda remove o item de reservas já vencidas e confere o que sobrou. Se sobrou algo, responde 409.
 
-Confio em produção pelo teste de carga feito: 60 compradores disputando 10 assentos deram 10 respostas 201 e 50 respostas 409, sem nenhum assento duplicado. E ainda pela garantia da chave UNIQUE na em `reservation_items`:
+Confio em produção pelo teste de carga feito: 60 compradores disputando 10 assentos deram 10 respostas 201 e 50 respostas 409, sem nenhum assento duplicado. E ainda pela garantia da chave UNIQUE em `reservation_items` que impede de reservar o mesmo assento duas vezes.
 
 ## 2. Como tratei a instabilidade do provedor (falha, demora, duplicidade) e por quê
 
@@ -25,7 +25,7 @@ Reagi assim porque tentar de novo a cada notificação, sabendo que o serviço e
 
 ## 4. Uso de IA
 
-Quase todo o código foi gerado por IA (Claude Code), em pair programming. Eu defini as decisões de arquitetura e de regra de negócio. Para cada etapa, escrevíamos uma spec que eu aprovava antes da implementação. Sei explicar cada decisão e alterá-la ao vivo.
+Todo o código foi gerado por IA (Claude Code), em pair programming. Eu defini as decisões de arquitetura e de regra de negócio. Para cada etapa, escrevíamos uma spec que eu aprovava antes da implementação. Sei explicar cada decisão e alterá-la ao vivo.
 
 Decisões minhas:
 

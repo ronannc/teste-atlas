@@ -110,28 +110,6 @@ Todas as rotas ficam sob `/api/v1`. Toda resposta é JSON. Os erros seguem o for
 
 Para testar as rotas protegidas, faça login em `POST /api/v1/auth/login` e cole o token no campo Authentication (Bearer). A documentação só fica acessível em ambiente local.
 
-### Mapa das rotas
-
-| Rota | Quem | O que faz |
-|---|---|---|
-| `POST /auth/register` | público | Cadastro do comprador (CPF opcional) |
-| `POST /auth/login`, `POST /auth/logout` | público / logado | Token pessoal (Sanctum) |
-| `GET /me` | logado | Dados do usuário logado |
-| `POST /organizers` | admin | Cadastra organizador |
-| `GET/PATCH/DELETE /organizers/{id}` | admin | Consulta, edita e remove (anonimiza) |
-| `GET/PATCH/DELETE /customers/{id}` | próprio / admin | Dados do comprador (CPF sempre mascarado) |
-| `GET /customers/{id}/stats` | próprio / admin | Indicadores de reservas do comprador |
-| `GET/POST /events`, `GET/PATCH/DELETE /events/{id}` | todos listam; dono / admin gerenciam | Eventos. O organizador só gerencia os próprios |
-| `GET/POST /events/{id}/sectors`, `PATCH/DELETE .../sectors/{id}` | dono / admin | Setores. Cadastrar um setor gera o mapa de assentos em lote |
-| `GET /events/{id}/seats` | logado | Assentos com situação (`available`, `reserved`, `sold`) |
-| `GET /events/{id}/stats` | dono / admin | Indicadores de reservas do evento |
-| `GET /events/{id}/sales-report` | dono / admin | **Relatório de vendas** (totais, por setor e por dia; filtros `from` e `to`) |
-| `POST /events/{id}/reservations` | comprador / admin | **Reserva** um ou mais assentos (tudo ou nada) |
-| `GET /reservations`, `GET /reservations/{id}` | dono / admin | Minhas compras |
-| `POST /reservations/{id}/cancel` | dono / admin | Cancela compra confirmada e libera os assentos |
-| `POST /webhooks/reservations/{id}/confirm` | token do webhook ou admin | **Confirma o pagamento** (simulado) e emite os ingressos |
-| `GET /tickets`, `GET /tickets/{id}`, `GET /tickets/{id}/qr` | dono / admin | Ingressos e o QR em SVG |
-
 Toda listagem é **paginada** (15 por página; `per_page` até 100) e aceita filtros e busca por query string.
 
 Códigos que importam: **201** criação, **200** leitura e atualização, **204** remoção, **401** sem login (nunca redirecionamento), **403** sem permissão, **404** recurso de outro dono (não vaza que existe), **409** assento ocupado ou estado que não permite a operação, **422** validação ou regra de negócio.

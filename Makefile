@@ -60,7 +60,7 @@ clean: ## Remove containers E volumes (apaga banco e redis)
 
 .PHONY: shell
 shell: ## Shell no container da API
-	$(APP) sh
+	$(DC) exec -it app bash
 
 .PHONY: artisan
 artisan: ## Executa artisan na API: make artisan c="migrate:status"
@@ -72,7 +72,7 @@ composer: ## Executa composer na API: make composer c="require pacote/nome"
 
 .PHONY: tinker
 tinker: ## Abre o tinker da API
-	$(APP) php artisan tinker
+	$(DC) exec -it app php artisan tinker
 
 .PHONY: migrate
 migrate: ## Roda as migrations pendentes
@@ -106,11 +106,11 @@ stan: ## Análise estática (Larastan/PHPStan)
 
 .PHONY: mysql
 mysql: ## Cliente MySQL dentro do container
-	$(DC) exec mysql sh -c 'mysql -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" "$$MYSQL_DATABASE"'
+	$(DC) exec -it mysql sh -c 'mysql -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" "$$MYSQL_DATABASE"'
 
 .PHONY: redis-cli
 redis-cli: ## Cliente do Redis
-	$(DC) exec redis redis-cli
+	$(DC) exec -it redis redis-cli
 
 ##@ Provedor de notificação
 
@@ -128,7 +128,7 @@ provider-artisan: ## Executa artisan no provedor: make provider-artisan c="about
 
 .PHONY: provider-shell
 provider-shell: ## Shell no container do provedor
-	$(PROVIDER) sh
+	$(DC) exec -it provider bash
 
 ##@ Observabilidade
 
